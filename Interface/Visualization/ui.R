@@ -764,7 +764,7 @@ shinyUI(
                        collapsible = TRUE,
                        width = 12,
                        height      = "600px",
-                       title = "Waste Collected by Municipalities (2018-2024)",
+                       title = "Average Yearly Waste Collected by Municipality (2018-2024)",
                        solidHeader = TRUE,
                        status = "primary",
                        plotlyOutput("plot3", height = "550px")
@@ -1222,7 +1222,7 @@ shinyUI(
                    fluidRow(
                      box(
                        collapsible = TRUE,
-                       title = "Average Municipal Waste Collected for Treatment in Slovenia (2018-2021)",
+                       title = "Average Yearly Municipal Waste Collected for Treatment in Slovenia (2018-2021)",
                        solidHeader = TRUE,
                        status = "primary",
                        width = 12,

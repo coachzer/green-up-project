@@ -190,6 +190,12 @@ verification/run.sh
 
 This recomputes every combined CSV from the raw workbooks and compares each cell. It needs `uv` and R with `tidyverse` and `knitr`. It passes when the differences are exactly those listed in `verification/baseline_*.txt`.
 
+### Municipal maps
+
+The two municipal maps show each municipality's average yearly total in tons. A year without rows counts as 0 t, because the raw workbooks almost always list the municipality that year with other waste types only. The tooltip shows how many years had recorded waste. Grey means none in any year.
+
+`Interface/Visualization/data/map.geojson` holds the 212 current municipalities. It is the simplified [geoBoundaries](https://www.geoboundaries.org/) `SVN-ADM2-79292919` file (2017, from OpenStreetMap), © OpenStreetMap contributors. The original and this modified copy are both licensed under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Changes: garbled names corrected against Eurostat's 2024 list of municipalities, a stray fragment of Maribor removed, coordinates rounded to 5 decimals. Koper, Izola, Piran and Ankaran include their sea area.
+
 ## Conclusion
 
 This project aims to provide a comprehensive understanding of waste production and management in Slovenia, focusing on specific waste types and how they are handled by various companies and regions over the years. The insights gained from this analysis will help in identifying trends, inefficiencies, and potential areas for improvement in waste management practices.
