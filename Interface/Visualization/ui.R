@@ -1160,7 +1160,8 @@ shinyUI(
                        solidHeader = TRUE,
                        status = "primary",
                        width = 9,
-                       plotlyOutput("trendPlot", height = "600px")
+                       plotlyOutput("trendPlot", height = "600px"),
+                       plot_caption("Units: tons. Yearly waste collected for the selected top municipalities within the chosen year range.")
                      )
                    )
           ),

@@ -1000,8 +1000,8 @@ shinyServer(function(input, output, session) {
         name = "Waste Stored at Start of Year",
         type = 'scatter',
         mode = 'lines+markers',
-        line = list(color = unname(PALETTES$storage["Start of Year"])),
-        marker = list(color = unname(PALETTES$storage["Start of Year"]))
+        line = list(color = unname(PALETTES$generation_combined["Treated by Producer"])),
+        marker = list(color = unname(PALETTES$generation_combined["Treated by Producer"]))
       ) |>
       add_trace(
         y = ~total_waste_stored_end,

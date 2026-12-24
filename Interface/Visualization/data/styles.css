@@ -268,7 +268,7 @@ table th {
   font-weight: 600;
   color: #111827;
   background-color: transparent;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 #wasteSummaryTable tbody td,
