@@ -5,7 +5,7 @@ description: Checks the combined waste CSVs cell by cell against the raw ARSO wo
 
 # Verify the waste data
 
-**Property:** every measure in `Interface/Visualization/data/*_combined.csv` and `trt_management_22_23_24.csv` equals the value recomputed from the raw workbooks, within 1e-6 t. If it breaks, wrong tonnages reach the dashboard and any project that reuses them.
+**Property:** every measure in `Interface/Visualization/data/*_combined.csv` and `trt_management_22_23_24.csv` equals the value recomputed from the raw workbooks, within 1e-6 t, except for the differences listed in the baselines. The largest exception is `coll_municipal` 2018–2019, which is by collector's town. If it breaks, wrong tonnages reach the dashboard and any project that reuses them.
 
 ## Run
 
@@ -26,6 +26,8 @@ description: Checks the combined waste CSVs cell by cell against the raw ARSO wo
 - **`NEW`**: a difference that was not there before. `DIFF` is raw then CSV, in tonnes. Find the row in the raw workbook first. If raw agrees with the CSV, the checker is wrong; otherwise the pipeline is.
 - **`GONE`**: a known difference was fixed. Confirm that was the intent, then rerun that checker with `--write-baseline`.
 
+To add a year, extend `YEARS` and the table ranges in `check_treatment.py` and the workbook lists in `check_collection.py`.
+
 Never write a baseline to silence a `NEW` line you cannot explain.
 
 ## Rules the checkers share with the pipeline
@@ -35,7 +37,7 @@ These are decisions, not facts from the source. Change both sides together.
 - 2016 generation: a company's management row takes its generation row's region when the two tables disagree.
 - 2020 collection storage: only `Poročilo == "ODP-zbiranje"` rows count.
 - 2020 treatment management: a blank input code is in scope by output code.
-- Treatment storage from 2022: end of year is the next calendar year's opening stock, 0 if that table lacks the series.
+- Treatment storage from 2022: the code is that of the stored waste, not the treated input. End of year is the next calendar year's opening stock, 0 if that table lacks the series.
 
 ## Not covered
 
@@ -46,4 +48,4 @@ These are decisions, not facts from the source. Change both sides together.
 
 ## Coverage record
 
-Covers `green-up-project.qmd` and `analysis.qmd` up to the `write_csv` of each combined CSV. Last confirmed at commit `e4c97c0`. If `git diff e4c97c0 -- '*.qmd'` is not empty, run the checks, then update this commit.
+Covers `green-up-project.qmd` and `analysis.qmd` up to the `write_csv` of each combined CSV. Last confirmed at commit `ab651d6`. If `git diff ab651d6 -- '*.qmd'` is not empty, run the checks, then update this commit.
