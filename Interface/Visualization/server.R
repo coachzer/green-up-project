@@ -7,12 +7,18 @@ normalize_name <- function(x) {
 
 municipal_colors <- brewer.pal(10, "Paired")
 
+# Short spellings in the ARSO data, mapped to the full names in map.geojson
 recode_map <- c(
-  "SENTJUR"                           = "SENTJURPRICELJU",
-  "SVETIANDRAZVSLOVGORICAH"           = "SVETIANDRAZVSLOVENSKIHGORICA",
-  "SVETIJURIJVSLOVGORICAH"            = "SVETIJURIJ",
-  "SVETIJURIJVSLOVENSKIHGORICAH"      = "SVETIJURIJ"
+  "SVETIANDRAZVSLOVGORICAH" = "SVETIANDRAZVSLOVENSKIHGORICAH",
+  "SVETIJURIJVSLOVGORICAH"  = "SVETIJURIJVSLOVENSKIHGORICAH",
+  "SVTROJICAVSLOVGORICAH"   = "SVETATROJICAVSLOVENSKIHGORICAH"
 )
+
+require_top_n <- function(n) {
+  req(!is.null(n))
+  validate(need(is.numeric(n) && is.finite(n) && n >= 1, "Enter a number of 1 or more."))
+  floor(n)
+}
 
 received_source_spec <- data.frame(
   raw = c(
@@ -363,16 +369,23 @@ plot_waste_map <- function(data,
                            palette_cols = c("#e7f2fe", "#94c1d9", "#1c6baf")) {
   stopifnot(
     is.character(value_col), length(value_col) == 1L,
-    all(c("name_of_municipality", value_col) %in% names(data))
+    all(c("year", "name_of_municipality", value_col) %in% names(data))
   )
 
+  n_years <- n_distinct(data$year)
+
+  # Rows are per waste type, so total each year before averaging over the years reported.
   waste_by_muni <- data |>
-    group_by(name_of_municipality) |>
-    summarise(avg_value = mean(.data[[value_col]], na.rm = TRUE),
-              .groups = "drop") |>
-    mutate(
-      NAME_2_CLEAN = recode(normalize_name(name_of_municipality), !!!recode_map)
-    )
+    mutate(NAME_2_CLEAN = recode(normalize_name(name_of_municipality), !!!recode_map)) |>
+    group_by(NAME_2_CLEAN, year) |>
+    summarise(year_total = sum(.data[[value_col]], na.rm = TRUE), .groups = "drop") |>
+    group_by(NAME_2_CLEAN) |>
+    summarise(avg_value = mean(year_total), years_reported = n(), .groups = "drop")
+
+  unmatched <- setdiff(waste_by_muni$NAME_2_CLEAN, map_sf$NAME_2_CLEAN)
+  if (length(unmatched) > 0L) {
+    warning("Municipalities missing from the map: ", paste(unmatched, collapse = ", "))
+  }
 
   map_with_data <- map_sf |>
     left_join(waste_by_muni, by = "NAME_2_CLEAN")
@@ -387,7 +400,8 @@ plot_waste_map <- function(data,
         "Municipality: ", NAME_2, "<br>",
         ifelse(is.na(avg_value),
                "No data available",
-               paste0(tooltip_label, ": ", round(avg_value, 2)))
+               paste0(tooltip_label, ": ", scales::comma(avg_value, accuracy = 0.01), " t<br>",
+                      "Years reported: ", years_reported, " of ", n_years))
       )
     ))) +
     scale_fill_gradientn(
@@ -415,7 +429,12 @@ plot_waste_map <- function(data,
     layout(
       hoverlabel = list(bgcolor = "white", font = list(family = "Arial", size = 12)),
       xaxis      = list(autorange = TRUE),
-      yaxis      = list(autorange = TRUE)
+      yaxis      = list(autorange = TRUE),
+      annotations = list(
+        text = "Boundaries © OpenStreetMap contributors (ODbL)",
+        x = 0, y = 0, xref = "paper", yref = "paper", xanchor = "left", yanchor = "bottom",
+        showarrow = FALSE, font = list(size = 10, color = "#6c757d")
+      )
     )
 }
 
@@ -1824,9 +1843,8 @@ shinyServer(function(input, output, session) {
                      value = 5)
   
   filtered_municipal_data <- reactive({
-    req(input$region1, input$waste_type, input$top_n_municipal)
-    req(is.numeric(input$top_n_municipal), is.finite(input$top_n_municipal), input$top_n_municipal >= 1)
-    top_n <- floor(input$top_n_municipal)
+    req(input$region1, input$waste_type)
+    top_n <- require_top_n(input$top_n_municipal)
 
     region_waste_data <- df_long_municipal |>
       filter(
@@ -1904,16 +1922,16 @@ shinyServer(function(input, output, session) {
   })
   
   output$plot2 <- renderPlotly({
-    req(input$selected_year, input$top_n)  
-    plot_waste_by_municipality(df_long_collected, input$selected_year, input$top_n)
+    req(input$selected_year)
+    plot_waste_by_municipality(df_long_collected, input$selected_year, require_top_n(input$top_n))
   })
   
   output$plot3 <- renderPlotly({
     plot_waste_map(
       data            = df_long_collected,
       value_col       = "total_collected",
-      tooltip_label   = "Avg Collected",
-      legend_title    = "Average Waste Collected\n(2018–2024)",
+      tooltip_label   = "Average per year",
+      legend_title    = "Average per Year\n(tons, 2018–2024)",
       export_filename = "coll_waste_map"
     )
   })
@@ -2637,8 +2655,8 @@ shinyServer(function(input, output, session) {
     plot_waste_map(
       data            = trt_municipal_waste_received_data,
       value_col       = "waste_collected_by_municipality",
-      tooltip_label   = "Average Waste",
-      legend_title    = "Average Waste\n(2018–2021)",
+      tooltip_label   = "Average per year",
+      legend_title    = "Average per Year\n(tons, 2018–2021)",
       export_filename = "trt_municipal_waste_received_map"
     )
   })

@@ -172,6 +172,12 @@ Some combined CSVs include rows where the statistical region is unattributed (`N
 
 The asymmetry is a source-level artefact (some yearly SURS tables include an unattributed-region row, others do not). National totals on the Treatment tab undercount 2016 by ~0.58% relative to the raw SURS export (rows excluded at source); the Collection tab's 2016 totals include the 6 unattributed rows from `coll_received_combined.csv` (~0.6%). No code change has been made to enforce uniform inclusion; the data files retain the rows as delivered by the source.
 
+### Municipal maps
+
+The two municipal maps show each municipality's average yearly total in tons. Years in which a municipality has no rows are left out of its average; the tooltip shows how many years it reported.
+
+`Interface/Visualization/data/map.geojson` holds the 212 current municipalities. It is the simplified [geoBoundaries](https://www.geoboundaries.org/) `SVN-ADM2-79292919` file (2017, from OpenStreetMap), © OpenStreetMap contributors, licensed under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Changes: garbled names corrected against Eurostat's 2024 list of municipalities, a stray fragment of Maribor removed, coordinates rounded to 5 decimals. Koper, Izola, Piran and Ankaran include their sea area.
+
 ## Conclusion
 
 This project aims to provide a comprehensive understanding of waste production and management in Slovenia, focusing on specific waste types and how they are handled by various companies and regions over the years. The insights gained from this analysis will help in identifying trends, inefficiencies, and potential areas for improvement in waste management practices.
