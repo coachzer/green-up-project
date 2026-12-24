@@ -984,28 +984,32 @@ shinyServer(function(input, output, session) {
         name = "Total Generated Waste",
         type = 'scatter',
         mode = 'lines+markers',
-        line = list(color = unname(PALETTES$generation_combined["Generated"]))
+        line = list(color = unname(PALETTES$generation_combined["Generated"])),
+        marker = list(color = unname(PALETTES$generation_combined["Generated"]))
       ) |>
       add_trace(
         y = ~total_waste_transferred,
         name = "Waste Transferred",
         type = 'scatter',
         mode = 'lines+markers',
-        line = list(color = unname(PALETTES$generation_combined["Transferred (RS)"]))
+        line = list(color = unname(PALETTES$generation_combined["Transferred (RS)"])),
+        marker = list(color = unname(PALETTES$generation_combined["Transferred (RS)"]))
       ) |>
       add_trace(
         y = ~total_waste_stored_start,
         name = "Waste Stored at Start of Year",
         type = 'scatter',
         mode = 'lines+markers',
-        line = list(color = unname(PALETTES$storage["Start of Year"]))
+        line = list(color = unname(PALETTES$storage["Start of Year"])),
+        marker = list(color = unname(PALETTES$storage["Start of Year"]))
       ) |>
       add_trace(
         y = ~total_waste_stored_end,
         name = "Waste Stored at End of Year",
         type = 'scatter',
         mode = 'lines+markers',
-        line = list(color = unname(PALETTES$storage["End of Year"]))
+        line = list(color = unname(PALETTES$storage["End of Year"])),
+        marker = list(color = unname(PALETTES$storage["End of Year"]))
       ) |>
       config(
         toImageButtonOptions = list(
@@ -1315,7 +1319,7 @@ shinyServer(function(input, output, session) {
         mode = 'lines+markers',
         name = 'Start of Year',
         line = list(color = unname(PALETTES$storage["Start of Year"]), width = 3),
-        marker = list(size = 8)
+        marker = list(size = 8, color = unname(PALETTES$storage["Start of Year"]))
       ) |>
       add_trace(
         y = ~stored_end,
@@ -1323,7 +1327,7 @@ shinyServer(function(input, output, session) {
         mode = 'lines+markers',
         name = 'End of Year',
         line = list(color = unname(PALETTES$storage["End of Year"]), width = 3),
-        marker = list(size = 8)
+        marker = list(size = 8, color = unname(PALETTES$storage["End of Year"]))
       ) |>
       config(
         toImageButtonOptions = list(
@@ -1698,7 +1702,7 @@ shinyServer(function(input, output, session) {
       "Total Waste Received",
       paste(format(total_waste_collected, big.mark = ","), " tons"),
       icon = icon("trash"),
-      color = "purple"
+      color = "navy"
     )
   })
   
@@ -1770,13 +1774,12 @@ shinyServer(function(input, output, session) {
       geom_line(aes(y = from_processors_RS, color = "From Processors (RS)")) +
       scale_color_manual(values = received_trend_colors) +
       labs(
-        y = "Waste Received",
+        y = "Waste Received (tons)",
         color = "Source"
       ) +
       theme_minimal() +
-      theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
       scale_x_continuous(breaks = unique(yearly_data_received$year)) +
-      scale_y_continuous(labels = label_number(scale = 1e-3, suffix = "k", accuracy = 1))
+      scale_y_continuous(labels = scales::comma)
     
     ggplotly(t) |> 
       config(
@@ -1786,13 +1789,16 @@ shinyServer(function(input, output, session) {
           width = 1080,
           scale = 2)
       ) |> 
-      layout(xaxis = list(autorange = TRUE), yaxis = list(autorange = TRUE)) |>
+      layout(
+        xaxis = list(autorange = TRUE, tickangle = 0),
+        yaxis = list(autorange = TRUE, tickmode = "auto")
+      ) |>
       apply_plot_theme(
         kind = "cartesian",
         legend_position = "top",
         x_title = "Year",
-        y_title = "Waste Received",
-        y_format = NULL
+        y_title = "Waste Received (tons)",
+        y_format = ",.0f"
       )
   })
   
@@ -2069,7 +2075,7 @@ shinyServer(function(input, output, session) {
         kind = "cartesian",
         legend_position = "top",
         x_title = "Year",
-        y_title = "Amount"
+        y_title = "Amount (tons)"
       ) |>
       config(
         toImageButtonOptions = list(
@@ -2408,7 +2414,8 @@ shinyServer(function(input, output, session) {
                 name = "Total Newly Received", 
                 type = 'scatter', 
                 mode = 'lines+markers',
-                line = list(width = 3, color = "#111827")) |>
+                line = list(width = 3, color = "#111827"),
+                marker = list(color = "#111827")) |>
       add_trace(y = ~untreated_waste_from_storage_start_year, 
                 name = "Opening Stock, Untreated (not in total)", 
                 type = 'scatter', 
@@ -2714,7 +2721,7 @@ shinyServer(function(input, output, session) {
         kind = "cartesian",
         legend_position = "right",
         x_title = "Year",
-        y_title = "Amount of Waste Entering Treatment Process"
+        y_title = "Amount Entering Treatment (tons)"
       ) |>
       layout(
         legend = list(groupclick = "toggleitem")
@@ -3423,12 +3430,12 @@ shinyServer(function(input, output, session) {
         target_idx = match(target, all_nodes) - 1
       )
     
+    destinations <- c("Collectors (Slovenia)", "Treatment Operators (Slovenia)", 
+                      "EU Member States", "Non-EU Countries", "Self Storage", 
+                      "No Further Management")
+
     # Assign colors based on node type
     node_colors <- sapply(all_nodes, function(node) {
-      destinations <- c("Collectors (Slovenia)", "Treatment Operators (Slovenia)", 
-                        "EU Member States", "Non-EU Countries", "Self Storage", 
-                        "No Further Management")
-      
       if (grepl("\\(Input\\)$", node)) {
         return("#0173B2")  # Blue for input waste
       } else if (grepl("\\(Treatment\\)$", node)) {
@@ -3443,6 +3450,14 @@ shinyServer(function(input, output, session) {
         return("#9CA3AF")  # Gray for unknown
       }
     })
+
+    node_labels <- vapply(all_nodes, function(node) {
+      if (node %in% destinations) {
+        return(node)
+      }
+      base <- sub("\\s*\\((Input|Treatment|Output|Further Treatment)\\)$", "", node)
+      abbreviate_waste_label(base, max_chars = 32)
+    }, character(1), USE.NAMES = FALSE)
     
     # Create title based on dataset
     if (input$dataset_selector == "data_2020_2024") {
@@ -3462,7 +3477,9 @@ shinyServer(function(input, output, session) {
       type = "sankey",
       orientation = "h",
       node = list(
-        label = all_nodes,
+        label = node_labels,
+        customdata = all_nodes,
+        hovertemplate = "%{customdata}<br>%{value:,.2f} tons<extra></extra>",
         color = node_colors,
         pad = 15,
         thickness = 20,
@@ -3482,7 +3499,7 @@ shinyServer(function(input, output, session) {
         )
       ) |>
       apply_plot_theme(kind = "sankey", legend_position = "none") |>
-      layout(margin = list(l = 20, r = 20, t = 80, b = 20))
+      layout(margin = list(l = 20, r = 36, t = 80, b = 20))
   })
   
   # Summary table 

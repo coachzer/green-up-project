@@ -15,6 +15,10 @@ h1, h2, h3, h4, h5, h6 {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+.main-header .logo {
+  font-size: 16px;
+}
+
 .content-wrapper,
 .right-side {
   background-color: #f6f7f9;
@@ -162,6 +166,15 @@ h2 {
   opacity: 0.55;
 }
 
+.js-plotly-plot .modebar {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.js-plotly-plot:hover .modebar {
+  opacity: 1;
+}
+
 /* Filter Panels */
 .filter-card {
   background-color: #f8f9fa;
@@ -197,6 +210,14 @@ h2 {
   color: #1f2937;
   margin-bottom: 0;
   line-height: 1.3;
+}
+
+.selectize-control.multi .selectize-input > .item,
+.selectize-control.multi .selectize-input > div {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* Figure Captions */
@@ -288,23 +309,38 @@ table th {
 
 /* Responsive Info Box Rows */
 @media (min-width: 769px) {
+  .info-boxes-row {
+    display: flex;
+    align-items: stretch;
+  }
   .info-boxes-row-center {
     display: flex;
     justify-content: center;
-    align-items: center;
+    align-items: stretch;
   }
   .info-boxes-row-collection {
     display: flex;
     justify-content: center;
-    align-items: center;
+    align-items: stretch;
     margin-top: 20px;
+  }
+  .info-boxes-row > div,
+  .info-boxes-row-center > div,
+  .info-boxes-row-collection > div {
+    display: flex;
+  }
+  .info-boxes-row .info-box,
+  .info-boxes-row-center .info-box,
+  .info-boxes-row-collection .info-box {
+    width: 100%;
   }
 }
 
 /* Mobile-specific adjustments */
 @media (max-width: 768px) {
   .info-boxes-row,
-  .info-boxes-row-center {
+  .info-boxes-row-center,
+  .info-boxes-row-collection {
     flex-direction: column !important;
   }
 
@@ -313,9 +349,12 @@ table th {
     width: 100%;
   }
 
-  h2 {
+  .js-plotly-plot .modebar {
+    display: none !important;
+  }
+
+  h1 {
     font-size: 1.5rem;
-    text-align: center;
-    margin-bottom: 20px;
+    margin-bottom: 16px;
   }
 }

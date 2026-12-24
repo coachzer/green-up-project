@@ -450,16 +450,16 @@ shinyUI(
                    tags$style(
                      '
                        #totalWasteFromProducersNoRecord .info-box-icon {
-                         background-color: #E69F00 !important; /* Color for waste from producers no record */
+                         background-color: #B87800 !important; /* Color for waste from producers no record */
                        }
                        #totalWasteFromProducers .info-box-icon {
-                         background-color: #56B4E9 !important; /* Color for waste from producers with record */
+                         background-color: #1E78B4 !important; /* Color for waste from producers with record */
                        }
                        #totalWasteFromCollectors .info-box-icon {
                          background-color: #009E73 !important; /* Color for waste from collectors */
                        }
                        #totalWasteFromProcessors .info-box-icon {
-                         background-color: #F0E442 !important; /* Color for waste from processors */
+                         background-color: #483e8c !important; /* Color for waste from processors */
                        }
                        .info-box-icon {
                          color: white; /* Default text color */
@@ -1173,7 +1173,7 @@ shinyUI(
               title = "Filter Data:",
               solidHeader = TRUE,
               status = "primary",
-              width = 2,
+              width = 3,
               sliderInput(
                 "year_filter",
                 "Select Year Range:",
@@ -1194,7 +1194,7 @@ shinyUI(
               title = "Mass Change During Treatment Over the Years by Waste Type (in tons)",
               solidHeader = TRUE,
               status = "primary",
-              width = 10,
+              width = 9,
               plotlyOutput("inputTreatmentByYear", height = "600px"),
               plot_caption("Units: tons. Difference between input and output mass during treatment.")
             )
@@ -1203,7 +1203,7 @@ shinyUI(
           tabPanel("Management",
                    style = "margin-top: 20px;",
                    fluidRow(
-                     column(2,
+                     column(3,
                             # --- Sidebar filter box ---
                             box(
                               title = "Filters", collapsible = TRUE, solidHeader = TRUE,
@@ -1238,7 +1238,7 @@ shinyUI(
                             )
                      ),
                      
-                     column(10,
+                     column(9,
                             # --- Sankey ---
                             box(
                               title = "Waste management flow (Sankey diagram)",
@@ -1251,7 +1251,7 @@ shinyUI(
                             box(
                               title = "Total waste by destination (tons)",
                               collapsible = TRUE, solidHeader = TRUE,
-                              status = "info", width = NULL,
+                              status = "primary", width = NULL,
                               tags$div(class = "clean-table", tableOutput("wasteSummaryTable")),
                               plot_caption("Units: tons. 2020 uses output-code scope for blank input codes; 2022–2024 filters by in-scope input codes (231 out-of-scope input rows excluded).")
                             )
