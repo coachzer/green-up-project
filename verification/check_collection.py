@@ -287,8 +287,10 @@ def expected_tables():
 
 def compare(table, expected, rows):
     """Print a line per year and return the issues."""
-    measures = [column for column in rows[0] if column not in CSV_LABELS]
-    issues = []
+    measures = sorted({measure for values in expected.values() for measure in values})
+    present = {column for column in rows[0] if column not in CSV_LABELS}
+    issues = [("COLUMN", table, column) for column in sorted(present ^ set(measures))]
+    measures = [measure for measure in measures if measure in present]
     actual = {}
     copies = Counter()
     for row in rows:

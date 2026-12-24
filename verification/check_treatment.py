@@ -29,6 +29,7 @@ from workbooks import REPO, load
 
 BOOKS = {2016: "2016_recovery*", 2017: "2017_recovery*", 2018: "ODP_P*", 2019: "ODP_P*"}
 YEARS = range(2016, 2025)
+NOT_REPORTED = "Not reported (2020, by output code)"
 OUTPUT = " (output)"  # marks a key that uses the output code because the input code is blank
 
 # measure: header of its column from 2020
@@ -108,6 +109,11 @@ OUTPUT_CODE = (r"na izhodu.*številka", code)
 OPERATION = (r"^Postopek obdelave", operation)
 
 
+def stored_code(year):
+    """2023 onward name both the treated input and the stored output; earlier years only what is stored."""
+    return (r"^Številka v postopku obdelave nastalih odpadkov$", code) if year >= 2023 else waste_code(year)
+
+
 def waste_code(year):
     return CODE_BEFORE_2020 if year < 2020 else (r"^Številka odpadka$|^Številka odpadka na vhodu", code)
 
@@ -170,7 +176,7 @@ def tonnes(year, rows):
 
 
 def raw_storage(year):
-    return tonnes(year, extract(year, "1", [REGION, waste_code(year)], [r"dan 1\.1\."]))
+    return tonnes(year, extract(year, "1", [REGION, stored_code(year)], [r"dan 1\.1\."]))
 
 
 def raw_storage_both(year):
@@ -342,10 +348,13 @@ def compare(table, year, rows):
     cells = outside = 0
     for key, copies in actual.items():
         if key not in raw:
-            if any(map(any, copies)):  # all zero: a series present only for its end-of-year stock
+            # all zero: a storage series present only for its end-of-year stock
+            if any(map(any, copies)) or table.name != "storage(start only)":
                 issues.append((table.name, year, "EXTRA", key, "", None, [floats(c) for c in copies]))
         else:
-            outside += 0 if key_in_scope(key) else len(copies)
+            if not key_in_scope(key):
+                outside += len(copies)
+                issues.append((table.name, year, "OUTOFSCOPE", key, len(copies)))
             cells += len(table.measures)
             for measure, want, got in zip(table.measures, raw[key], map(sum, zip(*copies))):
                 if abs(got - want) > TOLERANCE:
@@ -387,6 +396,23 @@ def management_rows(year):
     return [row for row in rows if in_scope((row[1] or "").removesuffix(OUTPUT))]
 
 
+def check_management_labels(data):
+    """Labels name the code beside them, and scope_basis is "output" exactly for blank 2020 input codes."""
+    issues = []
+    for file in ("trt_management_combined.csv", "trt_management_22_23_24.csv"):
+        for row in data[file]:
+            for side, name in (("inlet", "input_waste_name"), ("outlet", "output_waste_name")):
+                waste, label = row[f"treatment_{side}_delivered_waste_code"], row[name]
+                if not_na(waste) and code_in_label(label) != waste:
+                    issues.append((file, row["year"], "LABELCODE", waste, label))
+    for row in data["trt_management_combined.csv"]:
+        blank = not not_na(row["treatment_inlet_delivered_waste_code"])
+        want = ("output", NOT_REPORTED) if blank and row["year"] == "2020" else ("input", row["input_waste_name"])
+        if (row.get("scope_basis"), row["input_waste_name"]) != want:
+            issues.append(("mgmt_combined", row["year"], "SCOPEBASIS", row.get("scope_basis"), row["input_waste_name"]))
+    return sorted(set(issues), key=repr)
+
+
 def check_next_year_stock(rows):
     """next_year_start is the next calendar year's raw opening stock, 0 when that table lacks the series."""
     opening = {year: raw_storage(year) for year in YEARS}
@@ -404,7 +430,7 @@ def check_next_year_stock(rows):
             )
         if year >= 2022 and row["waste_stored_end_year"] != text:
             issues.append(("storage", year, "BACKFILL", key, "", "", ""))
-    for year in (2022, 2023):
+    for year in range(2022, YEARS[-1]):
         for (_, *key), (stock,) in opening[year + 1].items():
             if in_scope(key[1] or "") and stock and (year, *key) not in seen:
                 issues.append(("storage", year, "LOSTSERIES", tuple(key), "", float(stock), None))
@@ -427,6 +453,7 @@ def main():
         for year in table.years:
             issues += compare(table, year, data[table.file])
 
+    issues += check_management_labels(data)
     checked = {(table.file, str(year)) for table in TABLES for year in table.years}
     issues += [
         (file, year, "UNCHECKEDYEAR")

@@ -2560,24 +2560,26 @@ waste.storage.2022.data <- waste.storage.2022.data |>
   summarize(waste_stored_start_year = sum(quantity_stored_start_year, na.rm = TRUE), .groups = "drop") |>
   mutate(waste_stored_end_year = NA_real_)
 
+# 2022 names only the stored waste. 2023 and 2024 also name the treated input, so use the output code
+# there to keep the three years on one basis. Products that are no longer waste have no output code.
 filtered_2023 <- waste.storage.2023.data |>
-  filter(treatment_inlet_waste_code %in% codes) |>
-  group_by(year, statistical_region, type_of_waste_inlet) |>
+  filter(treatment_outlet_waste_code %in% codes) |>
+  group_by(year, statistical_region, type_of_waste_outlet) |>
   summarize(waste_stored_start_year = sum(quantity_stored_start_year, na.rm = TRUE)) |>
   ungroup() |>
   filter(waste_stored_start_year != 0) |>
-  rename(type_of_waste = type_of_waste_inlet) |>
+  rename(type_of_waste = type_of_waste_outlet) |>
   mutate(waste_stored_end_year = NA_real_)
 
 waste.storage.2023.data <- filtered_2023
 
 filtered_2024 <- waste.storage.2024.data |>
-  filter(treatment_inlet_waste_code %in% codes) |>
-  group_by(year, statistical_region, type_of_waste_inlet) |>
+  filter(treatment_outlet_waste_code %in% codes) |>
+  group_by(year, statistical_region, type_of_waste_outlet) |>
   summarize(waste_stored_start_year = sum(quantity_stored_start_year, na.rm = TRUE)) |>
   ungroup() |>
   filter(waste_stored_start_year != 0) |>
-  rename(type_of_waste = type_of_waste_inlet) |>
+  rename(type_of_waste = type_of_waste_outlet) |>
   mutate(waste_stored_end_year = NA_real_)
 
 waste.storage.2024.data <- filtered_2024
@@ -2972,7 +2974,7 @@ management.all.data <- management.all.data |>
       year == 2020 & is.na(treatment_inlet_delivered_waste_code) &
         treatment_outlet_delivered_waste_code %in% codes ~ "output"
     ),
-    input_waste_name = if_else(scope_basis == "output", "Not reported", input_waste_name)
+    input_waste_name = if_else(scope_basis == "output", "Not reported (2020, by output code)", input_waste_name)
   ) |>
   filter(!is.na(scope_basis)) |>
   distinct()

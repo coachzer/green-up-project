@@ -23,6 +23,11 @@ def add_year(rows, year):
     rows.append(rows[-1] | {"year": year})
 
 
+def drop_column(rows, column):
+    for row in rows:
+        del row[column]
+
+
 def swap(rows, a, b):
     for row in rows:
         row[a], row[b] = row[b], row[a]
@@ -30,6 +35,14 @@ def swap(rows, a, b):
 
 DAMAGE = [
     ("collection", "gnr_combined.csv", "cell +1 kg", lambda r: nudge(r, "generated_in_the_year")),
+    ("collection", "gnr_combined.csv", "column dropped", lambda r: drop_column(r, "generated_in_the_year")),
+    ("treatment", "trt_management_combined.csv", "scope_basis changed", lambda r: r[0].update(scope_basis="WRONG")),
+    (
+        "treatment",
+        "trt_collected_combined.csv",
+        "out-of-scope row added",
+        lambda r: r.append(r[-1] | {"year": "2024", "statistical_region": "GORENJSKA", "waste_code": "07 02 13"}),
+    ),
     ("collection", "coll_received_combined.csv", "row dropped", lambda r: r.pop(400)),
     (
         "collection",
