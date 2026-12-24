@@ -516,7 +516,13 @@ g.2017.data <- g.2017.data.1 |>
     )
   ) 
 
-# The two 2016 tables disagree on the region of 17 company/code pairs, and the join below would
+# The 2016 generation table puts Gozdarstvo Grča in OSREDNJESLOVENSKA. Its Kočevje address, the 2016
+# management table and the 2017 and 2018 reports all say JUGOVZHODNA SLOVENIJA.
+is_grca <- str_starts(g.2016.data.1$name_of_company, "GOZDARSTVO GRČA")
+stopifnot(sum(is_grca) == 2)
+g.2016.data.1$statistical_region[is_grca] <- "JUGOVZHODNASLOVENIJA"
+
+# The two 2016 tables disagree on the region of 15 other company/code pairs, and the join below would
 # drop their management rows. Give those rows the region from the generation table.
 g.2016.regions <- g.2016.data.1 |>
   distinct(name_of_company, waste_code, statistical_region) |>

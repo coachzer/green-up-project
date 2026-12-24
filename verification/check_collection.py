@@ -60,6 +60,7 @@ REGION_TYPOS = {
     "PRIMORSKONOTRANJSKA": "PRIMORSKO-NOTRANJSKA",
     "JUGOVZHODNASLOVENIJA": "JUGOVZHODNA SLOVENIJA",
 }
+GRCA = "5129591000"  # Gozdarstvo Grča, Kočevje: the 2016 generation table names the wrong region
 CSV_LABELS = {"year", "statistical_region", "waste_code", "type_of_waste", "waste_category", "name_of_municipality"}
 
 # Up to 2018 generation has one row per destination, numbered 1 to 4
@@ -181,6 +182,8 @@ def generation_by_company(path, year, table):
     company = find_column(header, r"^NAZIV( IN NASLOV)?$")
     company_regions = defaultdict(set)
     for code, place, row in rows:
+        if year == 2016 and clean(row[0]) == GRCA:
+            place = "JUGOVZHODNA SLOVENIJA"
         company_regions[clean(row[company]), code].add(place)
         stock, new = number(row[start], year), number(row[generated], year)
         measures = {

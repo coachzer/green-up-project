@@ -179,7 +179,7 @@ The rows exist in the raw workbooks; the pipeline drops them for some tables and
 - **`trt_management_22_23_24.csv`**: includes 231 rows whose input code is out of scope, kept because their output code is in scope. Filter on `treatment_inlet_delivered_waste_code` before totalling.
 - **`coll_storage_combined.csv`**: the published 2020 sheet has 1,308 generator rows pasted below the collector rows. The pipeline drops them.
 - **`coll_management_combined.csv`**: `total_waste_given_away` is the sum of the four destinations. Stock in the collector's own warehouse is not included.
-- **`gnr_combined.csv`**: in 2016 the two source tables name different regions for 17 company/code pairs. Both parts are counted in the region given by the generation table. One company, Gozdarstvo Grča, is 9,622 t of the 9,994 t; its address and its 2018 report point to JUGOVZHODNA SLOVENIJA, but it is counted in OSREDNJESLOVENSKA.
+- **`gnr_combined.csv`**: in 2016 the two source tables name different regions for 17 company/code pairs (9,994 t). For 15 of them both parts are counted in the region given by the generation table. The other two are Gozdarstvo Grča (9,622 t), counted in JUGOVZHODNA SLOVENIJA: its address, the 2016 management table and its 2017 and 2018 reports all point there.
 - **`coll_municipal_combined.csv`**: 2018 and 2019 are by the collector's town, later years by municipality of origin. Use `coll_municipal_collected_combined.csv` for origin in every year.
 
 ### Checking the CSVs against the source
