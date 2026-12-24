@@ -569,6 +569,7 @@ categorize_waste <- function(data, waste_code_col = "waste_code") {
         # 02 - Agricultural, horticultural, aquacultural, forestry, hunting, and fishing waste
         # 02 01 - Waste from agriculture, horticulture, aquaculture, forestry, hunting and fishing
         .data[[waste_code_col]] == "02 01 03" ~ "Waste Plant Tissues (02 01 03)",
+        .data[[waste_code_col]] == "02 01 04" ~ "Waste Plastics, except Packaging (02 01 04)",
         .data[[waste_code_col]] == "02 01 06" ~ "Animal Excreta and Manure (02 01 06)",
         .data[[waste_code_col]] == "02 01 07" ~ "Forestry Waste (02 01 07)",
         
@@ -631,6 +632,7 @@ categorize_waste <- function(data, waste_code_col = "waste_code") {
         # 10 - Wastes from thermal processes
         # 10 01 - Wastes from power stations and other combustion plants (except 19)
         .data[[waste_code_col]] == "10 01 01" ~ "Ash, slag and boiler dust (excluding boiler dust listed under 10 01 04) (10 01 01)",
+        .data[[waste_code_col]] == "10 01 02" ~ "Coal Fly Ash (10 01 02)",
         .data[[waste_code_col]] == "10 01 15" ~ "Ash, slag and boiler dust from co-incineration plants other than those mentioned in 10 01 14 (10 01 15)",
         .data[[waste_code_col]] == "10 01 24" ~ "Suspension Grates from Boilers (10 01 24)",
         
@@ -638,7 +640,7 @@ categorize_waste <- function(data, waste_code_col = "waste_code") {
         .data[[waste_code_col]] == "10 09 08" ~ "Used Foundry Moulds and Cores, Non-Hazardous (10 09 08)",
         
         # 10 10 - Waste from non-ferrous foundries
-        .data[[waste_code_col]] == "10 10 08" ~ "Waste used Foundry Moulds and Cores other than those mentioned in 10 10 07 (10 10 01)",
+        .data[[waste_code_col]] == "10 10 08" ~ "Waste used Foundry Moulds and Cores other than those mentioned in 10 10 07 (10 10 08)",
         # 10 12 - Waste from the manufacture of ceramic products, bricks, tiles and construction products
         .data[[waste_code_col]] == "10 12 08" ~ "Ceramic, Brick, Tile and Construction Waste (10 12 08)",
         
@@ -648,6 +650,8 @@ categorize_waste <- function(data, waste_code_col = "waste_code") {
         .data[[waste_code_col]] == "12 01 02" ~ "Iron Dust and Particles (12 01 02)",
         .data[[waste_code_col]] == "12 01 03" ~ "Non-Ferrous Metal Turnings (12 01 03)",
         .data[[waste_code_col]] == "12 01 04" ~ "Non-Ferrous Metal Dust and Particles (12 01 04)",
+        .data[[waste_code_col]] == "12 01 05" ~ "Plastic Shavings and Turnings (12 01 05)",
+        .data[[waste_code_col]] == "12 01 99" ~ "Other Waste from Metal and Plastic Shaping (12 01 99)",
         
         # 14 - Organic solvents, refrigerants, and propellants
         
@@ -707,7 +711,9 @@ categorize_waste <- function(data, waste_code_col = "waste_code") {
         .data[[waste_code_col]] == "17 03 02" ~ "Non-Hazardous Bituminous Mixtures (17 03 02)",
         
         # 17 04 - Metals (including alloys)
+        .data[[waste_code_col]] == "17 04 02" ~ "Aluminium (17 04 02)",
         .data[[waste_code_col]] == "17 04 05" ~ "Iron and Steel Waste (17 04 05)",
+        .data[[waste_code_col]] == "17 04 11" ~ "Cables other than those mentioned in 17 04 10 (17 04 11)",
         
         # 17 05 - Soil (including excavated spoil from contaminated sites), stones and dredged material
         .data[[waste_code_col]] == "17 05 04" ~ "Gypsum-Based Waste (17 05 04)",
@@ -725,6 +731,7 @@ categorize_waste <- function(data, waste_code_col = "waste_code") {
         
         # 19 - Waste from waste treatment facilities
         # 19 01 - Waste from incineration or pyrolysis of waste
+        .data[[waste_code_col]] == "19 01 11*" ~ "Bottom Ash and Slag Containing Hazardous Substances (19 01 11*)",
         .data[[waste_code_col]] == "19 01 12" ~ "Bottom Ash and Slag (19 01 12)",
         
         # 19 02 - Wastes from physico-chemical treatment of waste (including chromate removal, cyanide removal, neutralisation)
