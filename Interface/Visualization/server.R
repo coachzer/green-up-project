@@ -17,7 +17,7 @@ recode_map <- c(
 require_top_n <- function(n) {
   req(!is.null(n))
   validate(need(is.numeric(n) && is.finite(n) && n >= 1, "Enter a number of 1 or more."))
-  floor(n)
+  min(floor(n), .Machine$integer.max)
 }
 
 received_source_spec <- data.frame(
@@ -374,13 +374,13 @@ plot_waste_map <- function(data,
 
   n_years <- n_distinct(data$year)
 
-  # Rows are per waste type, so total each year before averaging over the years reported.
+  # Rows are per waste type, and a year without rows had 0 t of these waste types.
   waste_by_muni <- data |>
     mutate(NAME_2_CLEAN = recode(normalize_name(name_of_municipality), !!!recode_map)) |>
     group_by(NAME_2_CLEAN, year) |>
     summarise(year_total = sum(.data[[value_col]], na.rm = TRUE), .groups = "drop") |>
     group_by(NAME_2_CLEAN) |>
-    summarise(avg_value = mean(year_total), years_reported = n(), .groups = "drop")
+    summarise(avg_value = sum(year_total) / n_years, years_with_waste = n(), .groups = "drop")
 
   unmatched <- setdiff(waste_by_muni$NAME_2_CLEAN, map_sf$NAME_2_CLEAN)
   if (length(unmatched) > 0L) {
@@ -399,9 +399,9 @@ plot_waste_map <- function(data,
       text = paste0(
         "Municipality: ", NAME_2, "<br>",
         ifelse(is.na(avg_value),
-               "No data available",
+               "No wood or paper waste recorded",
                paste0(tooltip_label, ": ", scales::comma(avg_value, accuracy = 0.01), " t<br>",
-                      "Years reported: ", years_reported, " of ", n_years))
+                      "Years with recorded waste: ", years_with_waste, " of ", n_years))
       )
     ))) +
     scale_fill_gradientn(
@@ -430,11 +430,14 @@ plot_waste_map <- function(data,
       hoverlabel = list(bgcolor = "white", font = list(family = "Arial", size = 12)),
       xaxis      = list(autorange = TRUE),
       yaxis      = list(autorange = TRUE),
-      annotations = list(
-        text = "Boundaries © OpenStreetMap contributors (ODbL)",
+      annotations = list(list(
+        text = paste0(
+          "Boundaries: <a href='https://www.geoboundaries.org/'>geoBoundaries</a>, ",
+          "<a href='https://www.openstreetmap.org/copyright'>© OpenStreetMap contributors</a> (ODbL)"
+        ),
         x = 0, y = 0, xref = "paper", yref = "paper", xanchor = "left", yanchor = "bottom",
         showarrow = FALSE, font = list(size = 10, color = "#6c757d")
-      )
+      ))
     )
 }
 

@@ -174,9 +174,9 @@ The asymmetry is a source-level artefact (some yearly SURS tables include an una
 
 ### Municipal maps
 
-The two municipal maps show each municipality's average yearly total in tons. Years in which a municipality has no rows are left out of its average; the tooltip shows how many years it reported.
+The two municipal maps show each municipality's average yearly total in tons. A year without rows counts as 0 t, because the raw workbooks almost always list the municipality that year with other waste types only. The tooltip shows how many years had recorded waste. Grey means none in any year.
 
-`Interface/Visualization/data/map.geojson` holds the 212 current municipalities. It is the simplified [geoBoundaries](https://www.geoboundaries.org/) `SVN-ADM2-79292919` file (2017, from OpenStreetMap), © OpenStreetMap contributors, licensed under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Changes: garbled names corrected against Eurostat's 2024 list of municipalities, a stray fragment of Maribor removed, coordinates rounded to 5 decimals. Koper, Izola, Piran and Ankaran include their sea area.
+`Interface/Visualization/data/map.geojson` holds the 212 current municipalities. It is the simplified [geoBoundaries](https://www.geoboundaries.org/) `SVN-ADM2-79292919` file (2017, from OpenStreetMap), © OpenStreetMap contributors. The original and this modified copy are both licensed under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Changes: garbled names corrected against Eurostat's 2024 list of municipalities, a stray fragment of Maribor removed, coordinates rounded to 5 decimals. Koper, Izola, Piran and Ankaran include their sea area.
 
 ## Conclusion
 
