@@ -14,6 +14,11 @@ recode_map <- c(
   "SVTROJICAVSLOVGORICAH"   = "SVETATROJICAVSLOVENSKIHGORICAH"
 )
 
+# Sankey label of a treatment operation; BO is untreated waste
+operation_node <- function(operation) {
+  if_else(operation == "BO", "BO (No treatment)", paste0(operation, " (Treatment)"))
+}
+
 require_top_n <- function(n) {
   req(!is.null(n))
   validate(need(is.numeric(n) && is.finite(n) && n >= 1, "Enter a number of 1 or more."))
@@ -572,7 +577,7 @@ trt_treatment_data <- read_csv("data/trt_treatment_combined.csv", show_col_types
   validate_columns(c("year", "statistical_region", "type_of_waste", "waste_category",
                      "treatment_process", "waste_for_processing"),
                    "trt_treatment_combined.csv") |>
-  filter(!treatment_process %in% "BO")  # BO: stored during the year, not treated
+  filter(!treatment_process %in% "BO")  # BO: stored or passed on without treatment
 #### trt_municipal_waste_received_data ----
 trt_municipal_waste_received_data <- read_csv("data/trt_municipal_waste_received_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "name_of_municipality",
@@ -2320,7 +2325,9 @@ shinyServer(function(input, output, session) {
       waste_received_from_EU = sum(waste_received_from_EU, na.rm = TRUE),
       waste_received_from_non_EU = sum(waste_received_from_non_EU, na.rm = TRUE),
       .groups = "drop"
-    )
+    ) |>
+    # not reported in this table before 2022
+    mutate(untreated_waste_from_storage_start_year = if_else(year >= 2022, untreated_waste_from_storage_start_year, NA_real_))
   
   output$plot_yearly <- renderPlotly({
     plot_ly(yearly_detailed, x = ~year) |>
@@ -2428,7 +2435,7 @@ shinyServer(function(input, output, session) {
         textposition = 'outside',
         hovertemplate = paste0(
           '<b>%{label}</b><br>',
-          'Total Waste: %{value:,.0f} tons<br>',
+          'Newly Received: %{value:,.0f} tons<br>',
           'Percentage: %{percent}<br>',
           '<extra></extra>'
         )
@@ -3252,7 +3259,7 @@ shinyServer(function(input, output, session) {
         filter(total_mass > 0) |>
         mutate(
           source = paste0(input_waste_name, " (Input)"),
-          target = paste0(treatment_operation, " (Treatment)")
+          target = operation_node(treatment_operation)
         ) |>
         select(source, target, value = total_mass)
       
@@ -3268,7 +3275,7 @@ shinyServer(function(input, output, session) {
         ) |>
         filter(total_mass > 0) |>
         mutate(
-          source = paste0(treatment_operation, " (Treatment)"),
+          source = operation_node(treatment_operation),
           target = paste0(output_waste_name, " (Output)")
         ) |>
         select(source, target, value = total_mass)
