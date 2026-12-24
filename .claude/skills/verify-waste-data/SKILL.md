@@ -38,6 +38,7 @@ These are decisions, not facts from the source. Change both sides together.
 - 2016 generation: a company's management row takes its generation row's region when the two tables disagree. Gozdarstvo Grča is the exception: both its rows go to JUGOVZHODNA SLOVENIJA.
 - 2020 collection storage: only `Poročilo == "ODP-zbiranje"` rows count.
 - 2020 treatment management: a blank input code is in scope by output code, and its input name and category say "Not reported".
+- Waste received for treatment: `waste_newly_received` is the total without the 1 January stock. The checker adds up its six sources instead.
 - Treatment storage from 2022: the code is that of the stored waste, not the treated input. End of year is the next calendar year's opening stock, 0 if that table lacks the series. `next_year_start` is `NA` in 2021, because the stock was redefined in 2022.
 
 ## Not covered
@@ -49,4 +50,4 @@ These are decisions, not facts from the source. Change both sides together.
 
 ## Coverage record
 
-Covers `green-up-project.qmd` and `analysis.qmd` up to the `write_csv` of each combined CSV. Last confirmed at commit `05dd7c0`. If `git diff 05dd7c0 -- '*.qmd'` is not empty, run the checks, then update this commit.
+Covers `green-up-project.qmd` and `analysis.qmd` up to the `write_csv` of each combined CSV. Last confirmed at commit `268ad97`. If `git diff 268ad97 -- '*.qmd'` is not empty, run the checks, then update this commit.

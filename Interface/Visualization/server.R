@@ -14,6 +14,11 @@ recode_map <- c(
   "SVTROJICAVSLOVGORICAH"   = "SVETATROJICAVSLOVENSKIHGORICAH"
 )
 
+# Sankey label of a treatment operation; BO is untreated waste
+operation_node <- function(operation) {
+  if_else(operation == "BO", "BO (No treatment)", paste0(operation, " (Treatment)"))
+}
+
 require_top_n <- function(n) {
   req(!is.null(n))
   validate(need(is.numeric(n) && is.finite(n) && n >= 1, "Enter a number of 1 or more."))
@@ -562,7 +567,7 @@ trt_storage_data <- read_csv("data/trt_storage_combined.csv", show_col_types = F
 #### trt_collected_data ----
 trt_collected_data <- read_csv("data/trt_collected_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "type_of_waste",
-                     "total_waste_received", "untreated_waste_from_storage_start_year",
+                     "waste_newly_received", "untreated_waste_from_storage_start_year",
                      "waste_received_own_waste", "waste_received_from_generators",
                      "waste_received_from_collectors", "waste_received_from_treatment",
                      "waste_received_from_EU", "waste_received_from_non_EU"),
@@ -571,7 +576,8 @@ trt_collected_data <- read_csv("data/trt_collected_combined.csv", show_col_types
 trt_treatment_data <- read_csv("data/trt_treatment_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "type_of_waste", "waste_category",
                      "treatment_process", "waste_for_processing"),
-                   "trt_treatment_combined.csv")
+                   "trt_treatment_combined.csv") |>
+  filter(!treatment_process %in% "BO")  # BO: stored or passed on without treatment
 #### trt_municipal_waste_received_data ----
 trt_municipal_waste_received_data <- read_csv("data/trt_municipal_waste_received_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "name_of_municipality",
@@ -2310,7 +2316,7 @@ shinyServer(function(input, output, session) {
   yearly_detailed <- trt_collected_data |>
     group_by(year) |>
     summarize(
-      total_waste = sum(total_waste_received, na.rm = TRUE),
+      total_waste = sum(waste_newly_received, na.rm = TRUE),
       untreated_waste_from_storage_start_year = sum(untreated_waste_from_storage_start_year, na.rm = TRUE),
       waste_received_own_waste = sum(waste_received_own_waste, na.rm = TRUE),
       waste_received_from_generators = sum(waste_received_from_generators, na.rm = TRUE),
@@ -2319,17 +2325,19 @@ shinyServer(function(input, output, session) {
       waste_received_from_EU = sum(waste_received_from_EU, na.rm = TRUE),
       waste_received_from_non_EU = sum(waste_received_from_non_EU, na.rm = TRUE),
       .groups = "drop"
-    )
+    ) |>
+    # not reported in this table before 2022
+    mutate(untreated_waste_from_storage_start_year = if_else(year >= 2022, untreated_waste_from_storage_start_year, NA_real_))
   
   output$plot_yearly <- renderPlotly({
     plot_ly(yearly_detailed, x = ~year) |>
       add_trace(y = ~total_waste, 
-                name = "Total Waste", 
+                name = "Total Newly Received", 
                 type = 'scatter', 
                 mode = 'lines+markers',
                 line = list(width = 3, color = "#1f77b4")) |>
       add_trace(y = ~untreated_waste_from_storage_start_year, 
-                name = "Untreated from Storage", 
+                name = "Opening Stock, Untreated (not in total)", 
                 type = 'scatter', 
                 mode = 'lines+markers') |>
       add_trace(y = ~waste_received_own_waste, 
@@ -2378,7 +2386,7 @@ shinyServer(function(input, output, session) {
   # Summarize total waste received by statistical region
   region_total <- trt_collected_data |>
     group_by(statistical_region) |>
-    summarize(total_waste = sum(total_waste_received, na.rm = TRUE),
+    summarize(total_waste = sum(waste_newly_received, na.rm = TRUE),
               .groups = "drop") |>
     arrange(desc(total_waste))
   
@@ -2427,7 +2435,7 @@ shinyServer(function(input, output, session) {
         textposition = 'outside',
         hovertemplate = paste0(
           '<b>%{label}</b><br>',
-          'Total Waste: %{value:,.0f} tons<br>',
+          'Newly Received: %{value:,.0f} tons<br>',
           'Percentage: %{percent}<br>',
           '<extra></extra>'
         )
@@ -2459,7 +2467,7 @@ shinyServer(function(input, output, session) {
   # Summarize total waste received by type of waste
   waste_type_total <- trt_collected_data |>
     group_by(type_of_waste) |>
-    summarize(total_waste = sum(total_waste_received, na.rm = TRUE),
+    summarize(total_waste = sum(waste_newly_received, na.rm = TRUE),
               .groups = "drop") |>
     arrange(desc(total_waste))
   
@@ -3251,7 +3259,7 @@ shinyServer(function(input, output, session) {
         filter(total_mass > 0) |>
         mutate(
           source = paste0(input_waste_name, " (Input)"),
-          target = paste0(treatment_operation, " (Treatment)")
+          target = operation_node(treatment_operation)
         ) |>
         select(source, target, value = total_mass)
       
@@ -3267,7 +3275,7 @@ shinyServer(function(input, output, session) {
         ) |>
         filter(total_mass > 0) |>
         mutate(
-          source = paste0(treatment_operation, " (Treatment)"),
+          source = operation_node(treatment_operation),
           target = paste0(output_waste_name, " (Output)")
         ) |>
         select(source, target, value = total_mass)

@@ -98,6 +98,12 @@ DAMAGE = [
         lambda r: zeros_to_na(r, "untreated_waste_from_storage_start_year"),
     ),
     (
+        "treatment",
+        "trt_collected_combined.csv",
+        "opening stock counted as newly received",
+        lambda r: [row.update(waste_newly_received=row["total_waste_received"]) for row in r],
+    ),
+    (
         "collection",
         "gnr_combined.csv",
         "zeros turned into NA",

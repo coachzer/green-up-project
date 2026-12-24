@@ -1062,7 +1062,7 @@ shinyUI(
                    fluidRow(
                      box(
                        collapsible = TRUE,
-                       title = "Total Waste Received Over Years (in tons)",
+                       title = "Waste Newly Received Over Years (in tons)",
                        solidHeader = TRUE,
                        status = "primary",
                        width = 12, 
@@ -1104,7 +1104,7 @@ shinyUI(
                        collapsible = TRUE,
                        collapsed = FALSE,
                        width = 10,
-                       title = "Total Waste Received by Statistical Region (in tons)",
+                       title = "Waste Newly Received by Statistical Region (in tons)",
                        solidHeader = TRUE,
                        status = "primary",
                        plotlyOutput("regionalPlot", height = "600px")
@@ -1113,7 +1113,7 @@ shinyUI(
                    fluidRow(
                      box(
                        collapsible = TRUE,
-                       title = "Total Waste Received by Type of Waste (in tons)", 
+                       title = "Waste Newly Received by Type of Waste (in tons)", 
                        solidHeader = TRUE,
                        status = "primary",
                        width = 12, 

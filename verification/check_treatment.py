@@ -46,6 +46,8 @@ COLLECTED = {
     "waste_received_from_EU": "članic EU",
     "waste_received_from_non_EU": "izven EU",
 }
+TOTAL, OPENING, *RECEIVED = COLLECTED
+NEWLY_RECEIVED = "waste_newly_received"
 # measure: text in the source column up to 2019; the first match wins
 SOURCES = {
     "waste_received_own_waste": "lastni",
@@ -213,12 +215,17 @@ def raw_collected(year):
         return tonnes(
             year,
             [
-                ((place, waste), [kg if m in ("total_waste_received", origin) else ZERO for m in COLLECTED])
+                (
+                    (place, waste),
+                    [kg if m in (TOTAL, origin) else ZERO for m in COLLECTED] + [kg if origin in RECEIVED else ZERO],
+                )
                 for (place, waste, origin), (kg,) in rows
             ],
         )
     headers = COLLECTED if year >= 2022 else COLLECTED | {"untreated_waste_from_storage_start_year": None}
-    return tonnes(year, extract(year, "2", keys, headers.values()))
+    rows = extract(year, "2", keys, headers.values())
+    # newly received is recomputed from its six sources, not as total minus opening stock
+    return tonnes(year, [(key, [*kg, sum(kg[-len(RECEIVED) :])]) for key, kg in rows])
 
 
 def raw_treatment(year):
@@ -299,7 +306,7 @@ TABLES = [
         YEARS,
         raw_collected,
         lambda row: (csv_region(row), row["waste_code"]),
-        list(COLLECTED),
+        [*COLLECTED, NEWLY_RECEIVED],
     ),
     Table(
         "treatment",
