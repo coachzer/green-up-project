@@ -8,6 +8,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from checks import read_csv
 from workbooks import CSV_DIR
 
 HERE = Path(__file__).resolve().parent
@@ -16,6 +17,10 @@ HERE = Path(__file__).resolve().parent
 def nudge(rows, column):
     row = next(r for r in rows if r[column] not in ("", "NA", "0"))
     row[column] = str(float(row[column]) + 0.001)
+
+
+def add_year(rows, year):
+    rows.append(rows[-1] | {"year": year})
 
 
 def swap(rows, a, b):
@@ -33,6 +38,12 @@ DAMAGE = [
         lambda r: swap(r, "waste_sent_to_EU", "waste_delivered_to_operators_RS"),
     ),
     ("treatment", "trt_storage_combined.csv", "opening stock +1 kg", lambda r: nudge(r, "next_year_start")),
+    (
+        "treatment",
+        "trt_municipal_waste_received_combined.csv",
+        "unexpected year added",
+        lambda r: add_year(r, "2022"),
+    ),
     ("treatment", "trt_treatment_combined.csv", "row dropped", lambda r: r.pop(400)),
     (
         "treatment",
@@ -49,15 +60,14 @@ def caught(case):
         for f in CSV_DIR.glob("*.csv"):
             shutil.copy(f, tmp)
         path = Path(tmp) / name
-        with path.open(encoding="utf-8-sig", newline="") as f:
-            rows = list(csv.DictReader(f))
+        rows = read_csv(path)
         damage(rows)
         with path.open("w", encoding="utf-8", newline="") as f:
             writer = csv.DictWriter(f, rows[0].keys())
             writer.writeheader()
             writer.writerows(rows)
-        where = ["--data", tmp] if checker == "collection" else [tmp]
-        run = subprocess.run([sys.executable, HERE / f"check_{checker}.py", *where], capture_output=True, text=True)
+        command = [sys.executable, HERE / f"check_{checker}.py", "--data", tmp]
+        run = subprocess.run(command, capture_output=True, text=True, check=False)
     ok = run.returncode == 1 and "FAIL" in run.stdout.splitlines()[-1]
     return ok, f"{'caught' if ok else 'MISSED'}  {name}: {label}"
 

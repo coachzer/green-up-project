@@ -176,6 +176,7 @@ The asymmetry is a source-level artefact (some yearly SURS tables include an una
 
 - **`trt_storage_combined.csv`**: through 2021, all stored waste. From 2022, only material produced by treatment in earlier years, so 2021 and 2022 are not comparable. `waste_stored_end_year` from 2022 is the next year's 1 January stock; the latest year is `NA`.
 - **`trt_management_combined.csv`**: rows are in scope by input code. The 2020 source leaves that code blank on 570 of 936 rows, so those are in scope by output code instead (`scope_basis` = `output`, input name `Not reported`).
+- **`trt_management_22_23_24.csv`**: includes 231 rows whose input code is out of scope, kept because their output code is in scope or blank. Filter on `treatment_inlet_delivered_waste_code` before totalling.
 - **`coll_storage_combined.csv`**: the published 2020 sheet has 1,308 generator rows pasted below the collector rows. The pipeline drops them.
 - **`coll_management_combined.csv`**: `total_waste_given_away` is the sum of the four destinations. Stock in the collector's own warehouse is not included.
 - **`gnr_combined.csv`**: in 2016 the two source tables name different regions for 17 company/code pairs. Both parts are counted in the region given by the generation table.

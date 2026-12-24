@@ -1,579 +1,463 @@
 """Recompute trt_* from the raw workbooks in exact arithmetic and compare every cell.
-usage: check_treatment.py [csv_dir] [--write-baseline]
 Exits 1 if the differences are not exactly those listed in baseline_treatment.txt.
 """
 
-import csv
 import re
 import sys
 from collections import Counter, defaultdict
-from decimal import Decimal
-from fractions import Fraction as F
+from collections.abc import Callable
+from functools import cache
 from pathlib import Path
+from typing import NamedTuple
 
-from workbooks import CSV_DIR, REPO, load
+from checks import (
+    ODD,
+    TOLERANCE,
+    ZERO,
+    amount,
+    clean,
+    code_in_label,
+    find_column,
+    in_scope,
+    matches_baseline,
+    not_na,
+    number,
+    parse_args,
+    read_csv,
+)
+from workbooks import REPO, load
 
 BOOKS = {2016: "2016_recovery*", 2017: "2017_recovery*", 2018: "ODP_P*", 2019: "ODP_P*"}
-args = [a for a in sys.argv[1:] if not a.startswith("-")]
-DIR = Path(args[0]) if args else CSV_DIR
-CODES = {
-    "02 01 07",
-    "03 01 01",
-    "03 01 05",
-    "03 01 99",
-    "03 03 01",
-    "03 03 08",
-    "15 01 01",
-    "15 01 03",
-    "17 02 01",
-    "19 12 01",
-    "19 12 07",
-    "20 01 01",
-    "20 01 37*",
-    "20 01 38",
-    "20 03 07",
+YEARS = range(2016, 2025)
+OUTPUT = " (output)"  # marks a key that uses the output code because the input code is blank
+
+# measure: header of its column from 2020
+COLLECTED = {
+    "total_waste_received": "SKUPAJ",
+    "untreated_waste_from_storage_start_year": "iz skladišča",
+    "waste_received_own_waste": "lastni odpadki",
+    "waste_received_from_generators": "povzročiteljev",
+    "waste_received_from_collectors": "od zbiralcev",
+    "waste_received_from_treatment": "od izvajalcev",
+    "waste_received_from_EU": "članic EU",
+    "waste_received_from_non_EU": "izven EU",
+}
+# measure: text in the source column up to 2019; the first match wins
+SOURCES = {
+    "waste_received_own_waste": "lastni",
+    "waste_received_from_treatment": "izvajalec obdelave",
+    "waste_received_from_generators": "povzro",
+    "waste_received_from_collectors": "zbiralec",
+    "waste_received_from_EU": "članica eu",
+    "waste_received_from_non_EU": "izven eu|zunaj eu|tretj|ni članica|nečlanica|drug[ae] držav",
+}
+MANAGEMENT = {
+    "waste_handed_to_collectors_RS": "zbiralcu",
+    "waste_delivered_to_operators_RS": "izvajalcu obdelave",
+    "waste_sent_to_EU": "članice EU",
+    "waste_sent_to_non_EU": "izven EU",
+}
+MANAGEMENT_FULL = {
+    "waste_sent_to_self_storage_end_year": "sami sebi",
+    "waste_sent_to_collector_SI": "zbiralcu",
+    "waste_sent_to_treatment_operator": "izvajalcu obdelave",
+    "waste_sent_to_EU_member_states": "članice EU",
+    "waste_sent_to_non_EU_countries": "izven EU",
+    "waste_sent_to_no_further_management": "ni nadaljnjega",
 }
 
 
-def scope(c):
-    c = c and c.removesuffix(" (output)")
-    return c in CODES or bool(c and re.match(r"03 01 \d", c) and not c.startswith("03 01 04"))
+# ---- raw key cells
 
 
-TOL = F(1, 10**6)
-ODD = Counter()
+def code(value):
+    return clean(value) or None
 
 
-def num(v, where):
-    if v is None or v == "":
-        return None
-    if isinstance(v, bool):
-        raise ValueError
-    if isinstance(v, (int,)):
-        return F(v)
-    if isinstance(v, float):
-        return F(Decimal(repr(v)))
-    try:
-        ODD[where + " text-number"] += 1
-        return F(Decimal(str(v).strip().replace(",", ".")))
-    except Exception:
-        ODD[where + f" NONNUMERIC {v!r}"] += 1
-        return None
+def region(value):
+    name = re.sub(r"^\d+\s*[-.]?\s*", "", clean(value)).upper()
+    return re.sub(r"\s*-\s*", "-", name) or None
 
 
-def s(v):
-    if v is None:
-        return None
-    v = re.sub(r"\s+", " ", str(v)).strip()
-    return v or None
+def municipality(value):
+    return clean(value).upper() or None
 
 
-RAW = {}
-for y in range(2016, 2025):
-    d = load(next((REPO / f"{y} data").glob(BOOKS.get(y, "*obdelava*"))))
-    RAW[y] = (
-        {f"{i + 1}": r for i, r in enumerate(d.values())}
-        if y == 2016
-        else {re.sub(r".*(tab|Tabela )", "", k): v for k, v in d.items()}
-    )
+def operation(value):
+    return re.sub(r"\b([A-Z])(\d{2,})", r"\1_\2", clean(value)) or None
 
 
-def table(y, t):
-    """returns (list of combined headers, data rows, first data excel row)"""
-    rows = RAW[y][t]
-    h0 = next(
+def further_operation(value):
+    return operation(value) or "undefined"
+
+
+def source(value):
+    text = clean(value).lower()
+    for measure, pattern in SOURCES.items():
+        if re.search(pattern, text):
+            return measure
+    ODD[f"unknown source {text!r}"] += 1
+    return None
+
+
+# (header pattern, reader) of the key columns
+REGION = (r"^statistična regija$|^Leto.*Statistična|Statistična regija$", region)
+CODE_BEFORE_2020 = (r"^ŠT\. ODPADKA$", code)
+INPUT_CODE = (r"na vhodu.*številka", code)
+OUTPUT_CODE = (r"na izhodu.*številka", code)
+OPERATION = (r"^Postopek obdelave", operation)
+
+
+def waste_code(year):
+    return CODE_BEFORE_2020 if year < 2020 else (r"^Številka odpadka$|^Številka odpadka na vhodu", code)
+
+
+# ---- raw tables
+
+
+@cache
+def book(year):
+    """{table number: rows}"""
+    sheets = load(next((REPO / f"{year} data").glob(BOOKS.get(year, "*obdelava*"))))
+    if year == 2016:
+        return {str(i): rows for i, rows in enumerate(sheets.values(), 1)}
+    return {re.sub(r".*(tab|Tabela )", "", name): rows for name, rows in sheets.items()}
+
+
+def read_table(year, table):
+    """Headers, with merged and multi-row cells joined by " | ", and the data rows."""
+    rows = book(year)[table]
+    top = next(
         i
-        for i, r in enumerate(rows)
-        if any(isinstance(v, str) and re.match(r"MATIČNA ŠTEVILKA|Leto$", v.strip()) for v in r)
+        for i, row in enumerate(rows)
+        if any(isinstance(cell, str) and re.match(r"MATIČNA ŠTEVILKA|Leto$", cell.strip()) for cell in row)
     )
-    if y < 2020:
-        hs = [rows[h0]]
-        n = 1
-    else:
-        n = 1
-        while rows[h0 + n][0] in (None, ""):
-            n += 1
-        hs = rows[h0 : h0 + n]
-    W = max(len(r) for r in hs)
-    H = []
-    last = ""
-    for j in range(W):
-        top = s(hs[0][j]) if j < len(hs[0]) else None
-        sub = [s(h[j]) for h in hs[1:] if j < len(h)]
-        if top:
-            last = top
-        H.append(" | ".join([last] + [x for x in sub if x]))
-    return H, rows[h0 + n :], h0 + n + 1
+    data = top + 1
+    while year >= 2020 and rows[data][0] in (None, ""):
+        data += 1
+    header = []
+    group = ""
+    for first, *rest in zip(*rows[top:data]):
+        group = clean(first) or group
+        header.append(" | ".join([group, *filter(None, map(clean, rest))]))
+    return header, rows[data:]
 
 
-def col(H, rx):
-    m = [i for i, h in enumerate(H) if re.search(rx, h, re.IGNORECASE)]
-    assert len(m) == 1, (rx, m, H)
-    return m[0]
-
-
-def region(v):
-    v = s(v)
-    if not v:
-        return None
-    v = re.sub(r"^\d+\s*[-.]?\s*", "", v).upper()
-    return re.sub(r"\s*-\s*", "-", v)
-
-
-def op(v):
-    v = s(v)
-    return re.sub(r"\b([A-Z])(\d{2,})", r"\1_\2", v) if v else None
-
-
-def code(v):
-    return s(v)
-
-
-# ---------------- extraction: list of (key..., measures) ------------
-def ext(y, t, keys, vals):
-    H, rows, off = table(y, t)
-    kc = [(col(H, rx), f) for rx, f in keys]
-    vc = [col(H, rx) for rx in vals]
-    out = []
-    for i, r in enumerate(rows):
-        if all(v in (None, "") for v in r):
-            continue
-        out.append((tuple(f(r[j]) for j, f in kc), [num(r[j], f'{y} T{t} "{H[j][-40:]}"') for j in vc], off + i))
-    return out
-
-
-REG = (r"^statistična regija$|^Leto.*Statistična|Statistična regija$", region)
-
-
-def cd(y):
-    return (r"^ŠT\. ODPADKA$" if y < 2020 else r"^Številka odpadka$|^Številka odpadka na vhodu", code)
-
-
-SRC = {
-    1: "waste_received_own_waste",
-    2: "waste_received_from_generators",
-    3: "waste_received_from_collectors",
-    4: "waste_received_from_treatment",
-    5: "waste_received_from_EU",
-    6: "waste_received_from_non_EU",
-}
-
-
-def src(v):
-    v = (s(v) or "").lower()
-    for k, rx in {
-        1: "lastni",
-        4: "izvajalec obdelave",
-        2: "povzro",
-        3: "zbiralec",
-        5: "članica eu",
-        6: "izven eu|zunaj eu|tretj|ni članica|nečlanica|drug[ae] držav",
-    }.items():
-        if re.search(rx, v):
-            return SRC[k]
-    ODD[f"unknown source {v!r}"] += 1
-    return "UNK:" + v
-
-
-def agg(rows, keyf, n):
-    d = defaultdict(lambda: [F(0)] * n)
-    for k, v, _ in rows:
-        kk = keyf(k)
-        d[kk] = [a + (b or 0) for a, b in zip(d[kk], v)]
-    return {k: [x / 1000 for x in v] for k, v in d.items()}
-
-
-MAP = None
-
-
-def raw_storage(y):
-    if y <= 2021:
-        r = ext(y, "1", [REG, cd(y)], [r"1\.1\.20\d\d", r"31\.12\.20\d\d( \(kg\))?( \| kg)?$"])
-        return agg(r, lambda k: (str(y),) + k, 2)
-    r = ext(y, "1", [REG, cd(y)], [r"dan 1\.1\."])
-    a = agg(r, lambda k: (str(y),) + k, 1)
-    return a
-
-
-def raw_collected(y):
-    if y < 2020:
-        d = defaultdict(lambda: defaultdict(F))
-        for (rg, c, f), (v,), _ in ext(y, "2", [REG, cd(y), (r"^PREVZETO OD", src)], [r"PREVZETA KOLIČINA"]):
-            k = (str(y), rg, c)
-            d[k][f] += v or 0
-            d[k]["total_waste_received"] += v or 0
-        cols = ["total_waste_received", "untreated_waste_from_storage_start_year"] + list(SRC.values())
-        return {k: [v[c] / 1000 for c in cols] for k, v in d.items()}
-    vals = (
-        [r"SKUPAJ"]
-        + ([r"iz skladišča"] if y >= 2022 else [])
-        + [r"lastni odpadki", "povzročiteljev", "od zbiralcev", "od izvajalcev", "članic EU", "izven EU"]
-    )
-    a = agg(ext(y, "2", [REG, cd(y)], vals), lambda k: (str(y),) + k, len(vals))
-    if y < 2022:
-        a = {k: [v[0], None] + v[1:] for k, v in a.items()}
-    return a
-
-
-COLL = ["total_waste_received", "untreated_waste_from_storage_start_year"] + list(SRC.values())
-
-
-def raw_treatment(y):
-    v = r"DANIH V OBDELAVO" if y < 2020 else r"vstopajo v postopek|na vhod v postopek"
-    return agg(ext(y, "3", [REG, cd(y), (r"^POSTOPEK OBDELAVE", op)], [v]), lambda k: (str(y),) + k, 1)
-
-
-IN = (r"na vhodu.*številka", code)
-OUT = (r"na izhodu.*številka", code)
-M4 = ["zbiralcu", "izvajalcu obdelave", "članice EU", "izven EU"]
-
-
-def raw_mgmt(y):
-    return ext(y, "4", [REG, IN, OUT], M4)
-
-
-def raw_mgmtfull(y):
-    return ext(
-        y,
-        "4",
-        [REG, IN, (r"^Postopek obdelave", op), OUT, (r"^Predviden", op)],
-        ["sami sebi"] + M4 + ["ni nadaljnjega"],
-    )
-
-
-def raw_muni(y):
-    if y < 2020:
-        r = ext(y, "5", [(r"^NAZIV OBČINE", lambda v: (s(v) or "").upper() or None), cd(y)], ["SKUPNA KOLIČINA"])
-    else:
-        r = ext(y, "5", [(r"^Naziv občine", lambda v: (s(v) or "").upper() or None), cd(y)], ["Prevzeti odpadki glede"])
-    return agg(r, lambda k: (str(y),) + k, 1)
-
-
-def raw_mass(y):
-    c = (r"^ŠT\. ODPADKA$" if y < 2020 else r"na vhodu.*številka", code)
-    v = "IZGUBLJENA" if y < 2020 else "Zmanjšanje ali"
-    ks = [c] + ([(r"^Postopek obdelave", op)] if y >= 2022 else [])
-    return agg(ext(y, "6", ks, [v]), lambda k: (str(y), k[0], k[1] if len(k) > 1 else None), 1)
-
-
-def rd(f):
-    with open(DIR / f, encoding="utf-8-sig", newline="") as fh:
-        return list(csv.DictReader(fh))
-
-
-def cv(x):
-    return None if x in ("", "NA") else F(Decimal(x))
-
-
-def lab(x):
-    m = re.search(r"\((\d\d \d\d \d\d\*?)\)$", x)
-    return m.group(1) if m else "LABEL:" + x
-
-
-NA = lambda x: None if x in ("", "NA") else x
-FAILS = []
-SUMM = []
-
-
-def compare(name, y, raw, rows, keyf, cols, skip=()):
-    """raw:{key:[..]} over ALL codes; key[-?] code extracted by codeidx"""
-    csvd = defaultdict(list)
-    for r in rows:
-        if r["year"] == str(y):
-            csvd[keyf(r)].append([cv(r[c]) for c in cols])
-    dup = {k: v for k, v in csvd.items() if len(v) > 1}
-    ci = 2
-    cells = ok = 0
-    mx = F(0)
-    oos = 0
-    oost = F(0)
-    extra = []
-    lost = F(0)
-    gain = F(0)
-    diffs = []
-    for k, vs in csvd.items():
-        if k not in raw:
-            if not any(any(v) for v in vs):  # a series present only for its end-of-year stock
-                continue
-            extra.append(k)
-            gain += sum((v[0] or 0) for v in vs)
-            continue
-        if not scope(k[ci]):
-            oos += len(vs)
-            oost += sum((v[0] or 0) for v in vs)
-        for j, c in enumerate(cols):
-            if c in skip:
-                continue
-            a = sum((v[j] or 0) for v in vs)
-            b = raw[k][j]
-            cells += 1
-            if b is None:
-                ok += a == 0
-                if a != 0:
-                    diffs.append((k, c, None, float(a)))
-                continue
-            d = abs(a - b)
-            mx = max(mx, d)
-            if d <= TOL:
-                ok += 1
-            else:
-                diffs.append((k, c, float(b), float(a)))
-    miss = [k for k in raw if scope(k[ci]) and k not in csvd]
-    missnz = [k for k in miss if any(raw[k])]
-    lost = sum((raw[k][0] or 0) for k in missnz)
-    tot_raw = sum((v[0] or 0) for k, v in raw.items() if scope(k[ci]))
-    tot_csv = sum((v[0] or 0) for vs in csvd.values() for v in vs)
-    SUMM.append(
+def extract(year, table, keys, values):
+    """(key, kilograms) of each data row. A value pattern of None stands for a column the year does not have."""
+    header, rows = read_table(year, table)
+    key_columns = [(find_column(header, pattern), read) for pattern, read in keys]
+    value_columns = [None if pattern is None else find_column(header, pattern) for pattern in values]
+    where = f"{year} T{table}"
+    return [
         (
-            name,
-            y,
-            cells,
-            ok,
-            float(mx),
-            len(missnz),
-            len(miss) - len(missnz),
-            float(lost),
-            len(extra),
-            float(gain),
-            oos,
-            float(oost),
-            len(dup),
-            float(tot_raw),
-            float(tot_csv),
+            tuple(read(row[j]) for j, read in key_columns),
+            [ZERO if j is None else number(row[j], where) for j in value_columns],
         )
-    )
-    for d in diffs:
-        FAILS.append((name, y, "DIFF") + d)
-    for k in missnz:
-        FAILS.append((name, y, "MISSING", k, "", [float(x or 0) for x in raw[k]], None))
-    for k in miss:
-        if k not in missnz:
-            FAILS.append((name, y, "MISSZERO", k, "", "", ""))
-    for k in extra:
-        FAILS.append((name, y, "EXTRA", k, "", None, [[float(x or 0) for x in v] for v in csvd[k]]))
-    for k, v in dup.items():
-        FAILS.append(
-            (name, y, "DUPKEY", k, "", [float(x or 0) for x in raw.get(k, [])], [[float(x or 0) for x in q] for q in v])
-        )
-
-
-R = lambda r: NA(r["statistical_region"])
-if __name__ == "__main__":
-    # code column consistency: code embedded in label == code column
-    for f in (
-        "trt_collected_combined.csv",
-        "trt_municipal_waste_received_combined.csv",
-        "trt_input_treatment_combined.csv",
-    ):
-        for r in rd(f):
-            if lab(r["type_of_waste"]) != r["waste_code"]:
-                FAILS.append((f, r["year"], "LABELCODE", r["waste_code"], r["type_of_waste"], "", ""))
-    st = rd("trt_storage_combined.csv")
-    for y in range(2016, 2025):
-        raw = raw_storage(y)
-        if y <= 2021:
-            compare(
-                "storage",
-                y,
-                raw,
-                st,
-                lambda r: (r["year"], R(r), lab(r["type_of_waste"])),
-                ["waste_stored_start_year", "waste_stored_end_year"],
-            )
-        else:
-            compare(
-                "storage(start only)",
-                y,
-                raw,
-                st,
-                lambda r: (r["year"], R(r), lab(r["type_of_waste"])),
-                ["waste_stored_start_year"],
-            )
-    cl = rd("trt_collected_combined.csv")
-    for y in range(2016, 2025):
-        compare("collected", y, raw_collected(y), cl, lambda r: (r["year"], R(r), r["waste_code"]), COLL)
-    tr = rd("trt_treatment_combined.csv")
-    for y in range(2016, 2025):
-        compare(
-            "treatment",
-            y,
-            raw_treatment(y),
-            tr,
-            lambda r: (r["year"], R(r), lab(r["type_of_waste"]), NA(r["treatment_process"])),
-            ["waste_for_processing"],
-        )
-    mu = rd("trt_municipal_waste_received_combined.csv")
-    for y in range(2018, 2022):
-        compare(
-            "municipal",
-            y,
-            raw_muni(y),
-            mu,
-            lambda r: (r["year"], NA(r["name_of_municipality"]), r["waste_code"]),
-            ["waste_collected_by_municipality"],
-        )
-    ms = rd("trt_input_treatment_combined.csv")
-    for y in range(2018, 2025):
-        raw = {(a, o, c): v for (a, c, o), v in raw_mass(y).items()}
-        compare(
-            "mass_change",
-            y,
-            raw,
-            ms,
-            lambda r: (r["year"], op(NA(r["treatment_operation"])), r["waste_code"]),
-            ["mass_change"],
-        )
-    mg = rd("trt_management_combined.csv")
-    C = ["waste_handed_to_collectors_RS", "waste_delivered_to_operators_RS", "waste_sent_to_EU", "waste_sent_to_non_EU"]
-    for y in range(2020, 2025):
-        raw = agg(raw_mgmt(y), lambda k: (str(y), k[0], k[1], k[2]), 4)
-        # 2020 leaves most input codes blank; those rows are in scope by output code
-        if y == 2020:
-            raw = {(a, b, c or f"{o} (output)", o): v for (a, b, c, o), v in raw.items()}
-        compare(
-            "mgmt_combined",
-            y,
-            raw,
-            mg,
-            lambda r: (
-                r["year"],
-                R(r),
-                NA(r["treatment_inlet_delivered_waste_code"])
-                or r["treatment_outlet_delivered_waste_code"] + " (output)",
-                NA(r["treatment_outlet_delivered_waste_code"]),
-            ),
-            C,
-        )
-    C = [
-        "waste_sent_to_self_storage_end_year",
-        "waste_sent_to_collector_SI",
-        "waste_sent_to_treatment_operator",
-        "waste_sent_to_EU_member_states",
-        "waste_sent_to_non_EU_countries",
-        "waste_sent_to_no_further_management",
+        for row in rows
+        if any(cell not in (None, "") for cell in row)
     ]
-    for f in ("trt_management_22_23_24.csv",):
-        m2 = rd(f)
-        for y in range(2022, 2025):
-            raw = agg(raw_mgmtfull(y), lambda k: (str(y), k[0], k[1], k[2], k[3], k[4] or "undefined"), 6)
-            compare(
-                f[4:-4],
-                y,
-                raw,
-                m2,
-                lambda r: (
-                    r["year"],
-                    R(r),
-                    NA(r["treatment_inlet_delivered_waste_code"]),
-                    NA(r["treatment_operation"]),
-                    NA(r["treatment_outlet_delivered_waste_code"]),
-                    NA(r["further_treatment_envisaged"]) or "undefined",
-                ),
-                C,
-            )
-    # row-level multisets (rows are finer than the key in these two files)
-    C = ["waste_handed_to_collectors_RS", "waste_delivered_to_operators_RS", "waste_sent_to_EU", "waste_sent_to_non_EU"]
 
-    def rowcmp(name, y, exp, got):
-        r = lambda x: tuple(str(round(v * 10**6)) if isinstance(v, F) else v for v in x)
-        a = Counter(map(r, exp))
-        b = Counter(map(r, got))
-        for k, n in ((a - b) | (b - a)).items():
-            FAILS.append((name, y, "ROWSET", k, "raw/csv", a[k], b[k]))
 
-    for y in range(2020, 2025):
-        if y >= 2022:
-            e = agg(raw_mgmtfull(y), lambda k: k, 6)
-            e = {(k[0], k[1], k[3]) + tuple(v[1:5]) for k, v in e.items() if scope(k[1]) and k[1] in CODES}
-        else:
-            e = {
-                k + tuple(v)
-                for k, v in agg(raw_mgmt(y), lambda k: k, 4).items()
-                if (k[1] or (k[2] if y == 2020 else None)) in CODES
-            }
-        rowcmp(
-            "mgmt_combined",
-            y,
-            e,
+def tonnes(year, rows):
+    """{(year, *key): tonnes}, summed over the rows that share a key."""
+    totals = {}
+    for key, kilograms in rows:
+        key = (str(year), *key)
+        previous = totals.get(key, [ZERO] * len(kilograms))
+        totals[key] = [a + b / 1000 for a, b in zip(previous, kilograms)]
+    return totals
+
+
+def raw_storage(year):
+    return tonnes(year, extract(year, "1", [REGION, waste_code(year)], [r"dan 1\.1\."]))
+
+
+def raw_storage_both(year):
+    values = [r"1\.1\.20\d\d", r"31\.12\.20\d\d( \(kg\))?( \| kg)?$"]
+    return tonnes(year, extract(year, "1", [REGION, waste_code(year)], values))
+
+
+def raw_collected(year):
+    keys = [REGION, waste_code(year)]
+    if year < 2020:
+        rows = extract(year, "2", [*keys, (r"^PREVZETO OD", source)], ["PREVZETA KOLIČINA"])
+        return tonnes(
+            year,
             [
-                (R(r), NA(r["treatment_inlet_delivered_waste_code"]), NA(r["treatment_outlet_delivered_waste_code"]))
-                + tuple(cv(r[c]) or F(0) for c in C)
-                for r in mg
-                if r["year"] == str(y)
+                ((place, waste), [kg if m in ("total_waste_received", origin) else ZERO for m in COLLECTED])
+                for (place, waste, origin), (kg,) in rows
             ],
         )
-    for y in (2018, 2019):
-        e = [
-            (k[0], (v[0] or 0) / F(1000))
-            for k, v, _ in ext(y, "6", [(r"^ŠT\. ODPADKA$", code)], ["IZGUBLJENA"])
-            if scope(k[0])
-        ]
-        rowcmp(
-            "mass_change", y, e, [(r["waste_code"], cv(r["mass_change"]) or F(0)) for r in ms if r["year"] == str(y)]
-        )
-    # opening stock of the next calendar year, from raw; 0 when that table lacks the series
-    opening = {y: raw_storage(y) for y in range(2016, 2025)}
+    headers = COLLECTED if year >= 2022 else COLLECTED | {"untreated_waste_from_storage_start_year": None}
+    return tonnes(year, extract(year, "2", keys, headers.values()))
+
+
+def raw_treatment(year):
+    value = "DANIH V OBDELAVO" if year < 2020 else "vstopajo v postopek|na vhod v postopek"
+    return tonnes(year, extract(year, "3", [REGION, waste_code(year), OPERATION], [value]))
+
+
+def raw_municipal(year):
+    value = "SKUPNA KOLIČINA" if year < 2020 else "Prevzeti odpadki glede"
+    return tonnes(year, extract(year, "5", [(r"^Naziv občine", municipality), waste_code(year)], [value]))
+
+
+def raw_mass_change(year):
+    if year < 2020:
+        rows = extract(year, "6", [CODE_BEFORE_2020], ["IZGUBLJENA"])
+    else:
+        rows = extract(year, "6", [INPUT_CODE, *([OPERATION] if year >= 2022 else [])], ["Zmanjšanje ali"])
+    return tonnes(year, [((process[0] if process else None, waste), kg) for (waste, *process), kg in rows])
+
+
+def raw_management(year):
+    rows = extract(year, "4", [REGION, INPUT_CODE, OUTPUT_CODE], MANAGEMENT.values())
+    if year == 2020:  # leaves most input codes blank; those rows are in scope by output code
+        rows = [((place, waste or f"{out}{OUTPUT}", out), kg) for (place, waste, out), kg in rows]
+    return tonnes(year, rows)
+
+
+def raw_management_full(year):
+    keys = [REGION, INPUT_CODE, OPERATION, OUTPUT_CODE, (r"^Predviden", further_operation)]
+    return tonnes(year, extract(year, "4", keys, MANAGEMENT_FULL.values()))
+
+
+# ---- comparison
+
+
+class Table(NamedTuple):
+    name: str
+    file: str
+    years: range
+    raw: Callable  # year -> {(year, _, code, ...): tonnes}
+    key: Callable  # CSV row -> the same key without the year
+    measures: list
+
+
+def csv_region(row):
+    return not_na(row["statistical_region"])
+
+
+def storage_key(row):
+    return csv_region(row), code_in_label(row["type_of_waste"])
+
+
+def management_key(row):
+    out = row["treatment_outlet_delivered_waste_code"]
+    return csv_region(row), not_na(row["treatment_inlet_delivered_waste_code"]) or out + OUTPUT, not_na(out)
+
+
+TABLES = [
+    Table(
+        "storage",
+        "trt_storage_combined.csv",
+        range(2016, 2022),
+        raw_storage_both,
+        storage_key,
+        ["waste_stored_start_year", "waste_stored_end_year"],
+    ),
+    Table(
+        "storage(start only)",
+        "trt_storage_combined.csv",
+        range(2022, 2025),
+        raw_storage,
+        storage_key,
+        ["waste_stored_start_year"],
+    ),
+    Table(
+        "collected",
+        "trt_collected_combined.csv",
+        YEARS,
+        raw_collected,
+        lambda row: (csv_region(row), row["waste_code"]),
+        list(COLLECTED),
+    ),
+    Table(
+        "treatment",
+        "trt_treatment_combined.csv",
+        YEARS,
+        raw_treatment,
+        lambda row: (csv_region(row), code_in_label(row["type_of_waste"]), not_na(row["treatment_process"])),
+        ["waste_for_processing"],
+    ),
+    Table(
+        "municipal",
+        "trt_municipal_waste_received_combined.csv",
+        range(2018, 2022),
+        raw_municipal,
+        lambda row: (not_na(row["name_of_municipality"]), row["waste_code"]),
+        ["waste_collected_by_municipality"],
+    ),
+    Table(
+        "mass_change",
+        "trt_input_treatment_combined.csv",
+        range(2018, 2025),
+        raw_mass_change,
+        lambda row: (operation(not_na(row["treatment_operation"])), row["waste_code"]),
+        ["mass_change"],
+    ),
+    Table(
+        "mgmt_combined",
+        "trt_management_combined.csv",
+        range(2020, 2025),
+        raw_management,
+        management_key,
+        list(MANAGEMENT),
+    ),
+    Table(
+        "management_22_23_24",
+        "trt_management_22_23_24.csv",
+        range(2022, 2025),
+        raw_management_full,
+        lambda row: (
+            csv_region(row),
+            not_na(row["treatment_inlet_delivered_waste_code"]),
+            not_na(row["treatment_operation"]),
+            not_na(row["treatment_outlet_delivered_waste_code"]),
+            not_na(row["further_treatment_envisaged"]) or "undefined",
+        ),
+        list(MANAGEMENT_FULL),
+    ),
+]
+
+
+def key_in_scope(key):
+    return in_scope((key[2] or "").removesuffix(OUTPUT))
+
+
+def floats(values):
+    return [float(v) for v in values]
+
+
+def compare(table, year, rows):
+    """Print a summary line and return the issues as (table, year, kind, key, measure, raw, CSV)."""
+    raw = table.raw(year)
+    actual = defaultdict(list)
+    for row in rows:
+        if row["year"] == str(year):
+            actual[(str(year), *table.key(row))].append([amount(row[m]) for m in table.measures])
+
+    issues = []
+    cells = outside = 0
+    for key, copies in actual.items():
+        if key not in raw:
+            if any(map(any, copies)):  # all zero: a series present only for its end-of-year stock
+                issues.append((table.name, year, "EXTRA", key, "", None, [floats(c) for c in copies]))
+        else:
+            outside += 0 if key_in_scope(key) else len(copies)
+            cells += len(table.measures)
+            for measure, want, got in zip(table.measures, raw[key], map(sum, zip(*copies))):
+                if abs(got - want) > TOLERANCE:
+                    issues.append((table.name, year, "DIFF", key, measure, float(want), float(got)))
+        if len(copies) > 1:
+            issues.append((table.name, year, "DUPKEY", key, "", floats(raw.get(key, [])), [floats(c) for c in copies]))
+    for key, want in raw.items():
+        if key_in_scope(key) and key not in actual:
+            if any(want):
+                issues.append((table.name, year, "MISSING", key, "", floats(want), None))
+            else:
+                issues.append((table.name, year, "MISSZERO", key, "", "", ""))
+
+    raw_total = float(sum(want[0] for key, want in raw.items() if key_in_scope(key)))
+    csv_total = float(sum(copy[0] for copies in actual.values() for copy in copies))
+    print(f"{table.name:20} {year} {cells:6} {outside:12} {raw_total:14.3f} {csv_total:14.3f}")
+    return issues
+
+
+def compare_rows(name, year, expected, actual):
+    """Compare whole rows as multisets, for files whose rows are finer than the key."""
+
+    def rounded(row):
+        *labels, values = row
+        return (*labels, *(str(round(v * 10**6)) for v in values))
+
+    want, got = Counter(map(rounded, expected)), Counter(map(rounded, actual))
+    return [(name, year, "ROWSET", row, "raw/csv", want[row], got[row]) for row in (want - got) | (got - want)]
+
+
+def management_rows(year):
+    """The distinct in-scope rows expected in trt_management_combined.csv."""
+    if year >= 2022:
+        rows = {
+            (place, waste, out, tuple(v[1:5])) for (_, place, waste, _, out, _), v in raw_management_full(year).items()
+        }
+    else:
+        rows = {(*key[1:], tuple(v)) for key, v in raw_management(year).items()}
+    return [row for row in rows if in_scope((row[1] or "").removesuffix(OUTPUT))]
+
+
+def check_next_year_stock(rows):
+    """next_year_start is the next calendar year's raw opening stock, 0 when that table lacks the series."""
+    opening = {year: raw_storage(year) for year in YEARS}
+    issues = []
     seen = set()
-    for r in st:
-        y = int(r["year"])
-        k = (R(r), lab(r["type_of_waste"]))
-        seen.add((y,) + k)
-        want = opening[y + 1].get((str(y + 1),) + k, [F(0)])[0] if y < 2024 else None
-        got = cv(r["next_year_start"])
-        if (want is None) != (got is None) or (want is not None and abs(want - got) > TOL):
-            FAILS.append(
-                (
-                    "storage",
-                    y,
-                    "NEXTSTART",
-                    k,
-                    "next_year_start",
-                    None if want is None else float(want),
-                    r["next_year_start"],
-                )
+    for row in rows:
+        year = int(row["year"])
+        key = storage_key(row)
+        seen.add((year, *key))
+        text = row["next_year_start"]
+        want = opening[year + 1].get((str(year + 1), *key), [ZERO])[0] if year < YEARS[-1] else None
+        if (want is None) != (not_na(text) is None) or (want is not None and abs(want - amount(text)) > TOLERANCE):
+            issues.append(
+                ("storage", year, "NEXTSTART", key, "next_year_start", None if want is None else float(want), text)
             )
-        if y >= 2022 and r["waste_stored_end_year"] != r["next_year_start"]:
-            FAILS.append(("storage", y, "BACKFILL", k, "", "", ""))
-    for y in (2022, 2023):
-        for (_, a, b), v in opening[y + 1].items():
-            if scope(b) and v[0] and (y, a, b) not in seen:
-                FAILS.append(("storage", y, "LOSTSERIES", (a, b), "", float(v[0]), None))
-    # region of each municipality is unique
-    print(
-        "%-20s %4s %6s %6s %12s %7s %6s %10s %5s %10s %5s %12s %4s %14s %14s"
-        % (
-            "file",
-            "year",
-            "cells",
-            "ok",
-            "maxdiff",
-            "missNZ",
-            "miss0",
-            "lost_t",
-            "extra",
-            "extra_t",
-            "oosR",
-            "oos_t",
-            "dup",
-            "raw_scope_t",
-            "csv_t",
-        )
-    )
-    for x in SUMM:
-        print("%-20s %4d %6d %6d %12.6g %7d %6d %10.3f %5d %10.3f %5d %12.3f %4d %14.3f %14.3f" % x)
-    print("issue counts", Counter((f[0], f[1], f[2]) for f in FAILS))
-    print("non-numeric/text cells:", dict(ODD))
-    cur = sorted(map(repr, FAILS))
-    B = Path(__file__).with_name("baseline_treatment.txt")
-    if "--write-baseline" in sys.argv:
-        B.write_text("\n".join(cur) + "\n", encoding="utf-8")
-    base = set(B.read_text(encoding="utf-8").splitlines()) if B.exists() else set()
-    new = [c for c in cur if c not in base]
-    gone = base - set(cur)
-    for c in new[:8]:
-        print("NEW", c[:300])
-    print(
-        f"cells {sum(x[2] for x in SUMM)} match {sum(x[3] for x in SUMM)}; issues {len(cur)}; not in accepted baseline: {len(new)}; baseline issues gone: {len(gone)}"
-    )
-    print("FAIL" if new or gone else "PASS (only the documented baseline issues)")
-    sys.exit(1 if new or gone else 0)
+        if year >= 2022 and row["waste_stored_end_year"] != text:
+            issues.append(("storage", year, "BACKFILL", key, "", "", ""))
+    for year in (2022, 2023):
+        for (_, *key), (stock,) in opening[year + 1].items():
+            if in_scope(key[1] or "") and stock and (year, *key) not in seen:
+                issues.append(("storage", year, "LOSTSERIES", tuple(key), "", float(stock), None))
+    return issues
+
+
+def main():
+    args = parse_args(__doc__)
+    data = {table.file: read_csv(args.data / table.file) for table in TABLES}
+    issues = [
+        (file, row["year"], "LABELCODE", row["waste_code"], row["type_of_waste"], "", "")
+        for file, rows in data.items()
+        if "waste_code" in rows[0]
+        for row in rows
+        if code_in_label(row["type_of_waste"]) != row["waste_code"]
+    ]
+
+    print(f"{'file':20} year {'cells':>6} {'out of scope':>12} {'raw t':>14} {'csv t':>14}")
+    for table in TABLES:
+        for year in table.years:
+            issues += compare(table, year, data[table.file])
+
+    checked = {(table.file, str(year)) for table in TABLES for year in table.years}
+    issues += [
+        (file, year, "UNCHECKEDYEAR")
+        for file, rows in data.items()
+        for year in sorted({row["year"] for row in rows})
+        if (file, year) not in checked
+    ]
+
+    management = data["trt_management_combined.csv"]
+    for year in range(2020, 2025):
+        actual = [
+            (*management_key(row), [amount(row[m]) for m in MANAGEMENT])
+            for row in management
+            if row["year"] == str(year)
+        ]
+        issues += compare_rows("mgmt_combined", year, management_rows(year), actual)
+    for year in (2018, 2019):
+        raw = extract(year, "6", [CODE_BEFORE_2020], ["IZGUBLJENA"])
+        expected = [(waste, [kg / 1000]) for (waste,), (kg,) in raw if in_scope(waste or "")]
+        actual = [
+            (row["waste_code"], [amount(row["mass_change"])])
+            for row in data["trt_input_treatment_combined.csv"]
+            if row["year"] == str(year)
+        ]
+        issues += compare_rows("mass_change", year, expected, actual)
+    issues += check_next_year_stock(data["trt_storage_combined.csv"])
+
+    issues += [("RAW", what, count) for what, count in ODD.items()]
+    baseline = Path(__file__).with_name("baseline_treatment.txt")
+    return 0 if matches_baseline(issues, baseline, args.write_baseline) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

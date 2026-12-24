@@ -519,23 +519,18 @@ g.2017.data <- g.2017.data.1 |>
 # The two 2016 tables disagree on the region of 17 company/code pairs, and the join below would
 # drop their management rows. Give those rows the region from the generation table.
 g.2016.regions <- g.2016.data.1 |>
-  group_by(name_of_company, waste_code) |>
-  filter(n_distinct(statistical_region) == 1) |>
-  ungroup() |>
-  distinct(name_of_company, waste_code, generation_region = statistical_region)
+  distinct(name_of_company, waste_code, statistical_region) |>
+  filter(n() == 1, .by = c(name_of_company, waste_code))
 
-g.2016.unmatched <- g.2016.data.2 |>
+g.2016.moved <- g.2016.data.2 |>
   anti_join(g.2016.data.1, by = c("name_of_company", "waste_code", "statistical_region")) |>
+  select(-statistical_region) |>
   left_join(g.2016.regions, by = c("name_of_company", "waste_code"))
-stopifnot(!anyNA(g.2016.unmatched$generation_region))
+stopifnot(!anyNA(g.2016.moved$statistical_region))
 
 g.2016.data.2 <- g.2016.data.2 |>
   semi_join(g.2016.data.1, by = c("name_of_company", "waste_code", "statistical_region")) |>
-  bind_rows(
-    g.2016.unmatched |>
-      mutate(statistical_region = generation_region) |>
-      select(-generation_region)
-  ) |>
+  bind_rows(g.2016.moved) |>
   group_by(year, name_of_company, statistical_region, waste_code, type_of_waste, waste_category) |>
   summarise(across(where(is.numeric), ~ sum(.x, na.rm = TRUE)), .groups = "drop")
 

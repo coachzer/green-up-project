@@ -64,3 +64,4 @@ Interface/Visualization/images/
 plans/
 # Parsed-workbook cache for verification/
 verification/.cache/
+__pycache__/
