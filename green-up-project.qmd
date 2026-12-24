@@ -1432,7 +1432,7 @@ collected_management.24 <- processed_sheets[[5]] |>
   ) |> 
   process_waste_data() |>
   mutate(
-    total_waste_given_away = waste_handed_to_collectors_RS + waste_delivered_to_operators_RS + waste_sent_to_EU + waste_sent_to_non_EU + waste_delivered_to_collectors_warehouse
+    total_waste_given_away = waste_handed_to_collectors_RS + waste_delivered_to_operators_RS + waste_sent_to_EU + waste_sent_to_non_EU
   ) |>
   group_by(year, statistical_region, waste_code, type_of_waste, waste_category) |>
   summarise(
@@ -2195,7 +2195,7 @@ collected_management.23 <- processed_sheets[[5]] |>
   ) |> 
   process_waste_data() |>
   mutate(
-    total_waste_given_away = waste_handed_to_collectors_RS + waste_delivered_to_operators_RS + waste_sent_to_EU + waste_sent_to_non_EU + waste_delivered_to_collectors_warehouse
+    total_waste_given_away = waste_handed_to_collectors_RS + waste_delivered_to_operators_RS + waste_sent_to_EU + waste_sent_to_non_EU
   ) |>
   group_by(year, statistical_region, waste_code, type_of_waste, waste_category) |>
   summarise(
@@ -4273,7 +4273,9 @@ for (sheet_name in sheet_names) {
 processed_sheets <- lapply(processed_sheets, filter_df_by_codes)
 
 # Table 1: Preliminary storage of waste in 2020
+# The published sheet also has 1,308 generator rows (ODP-nastajanje) pasted below the collector rows
 waste_storage.20 <- processed_sheets[[1]] |>
+  filter(`Poročilo` == "ODP-zbiranje") |>
   # 1) select & rename only what you need
   select(
     year                   = Leto,
