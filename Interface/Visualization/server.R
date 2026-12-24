@@ -5,7 +5,7 @@ normalize_name <- function(x) {
     str_replace_all("[^A-Z0-9]", "")          # drop spaces, hyphens, dots
 }
 
-municipal_colors <- brewer.pal(10, "Paired")
+municipal_colors <- PALETTES$municipal
 
 # Short spellings in the ARSO data, mapped to the full names in map.geojson
 recode_map <- c(
@@ -38,13 +38,13 @@ received_source_spec <- data.frame(
     "From Collectors (RS)",
     "From Processors (RS)"
   ),
-  color = c("#E69F00", "#56B4E9", "#009E73", "#F0E442"),
   stringsAsFactors = FALSE
 )
+received_source_spec$color <- unname(PALETTES$received_source[received_source_spec$label])
 
 source_mapping <- setNames(received_source_spec$raw, received_source_spec$label)
-received_color_mapping <- setNames(received_source_spec$color, received_source_spec$label)
-received_trend_colors <- c("Total Received" = "#1f1f1f", received_color_mapping)
+received_color_mapping <- PALETTES$received_source
+received_trend_colors <- PALETTES$received_trend
 
 management_source_spec <- data.frame(
   raw = c(
@@ -59,68 +59,29 @@ management_source_spec <- data.frame(
     "Waste Sent to EU",
     "Waste Sent to Non-EU"
   ),
-  color = c("#2E86AB", "#A23B72", "#F18F01", "#C73E1D"),
   stringsAsFactors = FALSE
 )
+management_source_spec$color <- unname(PALETTES$management_source[management_source_spec$label])
 
 source_labels <- setNames(management_source_spec$label, management_source_spec$raw)
-source_colors <- setNames(management_source_spec$color, management_source_spec$label)
-management_trend_colors <- c("Total Amount" = "#1f1f1f", source_colors)
+source_colors <- PALETTES$management_source
+management_trend_colors <- PALETTES$management_trend
 
 # Palette for types of waste
-waste_colors <- c(
-  "Forestry Waste (02 01 07)" = "#2D5016",                                         
-  "Bark and Cork Waste (03 01 01)" = "#8B4513",                                    
-  "Sawdust/Shavings/Cuttings (03 01 05)" = "#DEB887",                              
-  "Waste from Sorting of Paper and Cardboard for Recycling (03 03 08)" = "#4682B4",
-  "Paper and Cardboard Packaging (15 01 01)" = "#87CEEB",                          
-  "Wooden Packaging (15 01 03)" = "#D2691E",                                       
-  "Construction Wood Waste (17 02 01)" = "#A0522D",                                
-  "Paper and Cardboard from Waste Treatment (19 12 01)" = "#6495ED",               
-  "Wood Waste from Treatment (not 19 12 06) (19 12 07)" = "#CD853F",               
-  "Paper and Cardboard from Municipal Waste (20 01 01)" = "#B0C4DE",               
-  "Non-hazardous Wood from Municipal Waste (20 01 38)" = "#F4A460",                
-  "Bulky Municipal Waste (20 03 07)" = "#696969",                                  
-  "Other Unspecified Wood Waste (03 01 99)" = "#BC8F8F",                           
-  "Bark and Wood Waste from Pulp/Paper Production (03 03 01)" = "#5F8A5F",         
-  "Wood Containing Hazardous Substances (20 01 37*)" = "#DC143C"
+waste_colors <- PALETTES$waste_types
+waste_colors_abbr <- setNames(
+  PALETTES$waste_types,
+  abbreviate_waste_label(names(PALETTES$waste_types))
 )
 
 # Palette for waste categories
-waste_category_colors <- c(
-  "Agricultural/Forestry Waste" = "#228B22",      # Forest Green
-  "Wood/Paper Production Waste" = "#8B4513",      # Saddle Brown  
-  "Packaging Waste" = "#4682B4",                  # Steel Blue
-  "Construction/Demolition Waste" = "#708090",    # Slate Gray
-  "Waste Treatment Residues" = "#FF8C00",         # Dark Orange
-  "Municipal Waste" = "#9932CC"                   # Dark Orchid
-)
+waste_category_colors <- PALETTES$waste_categories
 
 # Palette for statistical regions
-region_colors <- c(
-  "GORENJSKA" = "#1f77b4",              # Blue
-  "GORIŠKA" = "#ff7f0e",                # Orange
-  "JUGOVZHODNA SLOVENIJA" = "#2ca02c",  # Green
-  "KOROŠKA" = "#d62728",                # Red
-  "OBALNO-KRAŠKA" = "#9467bd",          # Purple
-  "OSREDNJESLOVENSKA" = "#8c564b",      # Brown
-  "PODRAVSKA" = "#e377c2",              # Pink
-  "POMURSKA" = "#7f7f7f",               # Gray
-  "POSAVSKA" = "#bcbd22",               # Olive
-  "PRIMORSKO-NOTRANJSKA" = "#17becf",   # Cyan
-  "SAVINJSKA" = "#ffbb78",              # Light Orange
-  "ZASAVSKA" = "#98df8a",               # Light Green
-  "NEOPREDELJENO" = "#c7c7c7"           # Light Gray (unspecified)
-)
+region_colors <- PALETTES$regions
 
-# for te combined overview plot
-waste_colors_comb <- c(
-  "Generated" = "#0173B2",    # Blue
-  "Collected" = "#DE8F05",    # Orange  
-  "For Processing" = "#029E73" # Green
-)
-
-# Pallete for statistical regions
+# for the combined overview plot
+waste_colors_comb <- PALETTES$metrics
 
 # data ----
 ## import from the data folder
@@ -312,15 +273,18 @@ plot_total_waste_by_year <- function(data) {
       toImageButtonOptions = list(
         format = 'svg', # one of png, svg, jpeg, webp
         filename = 'coll_total_waste_by_year',
-        # height = 1920,
         width = 1080,
         scale = 2)
     ) |> 
     layout(
       title = "Total Waste Collected by Year",
-      xaxis = list(title = "Year", range = c(min(data$year), max(data$year))),
-      yaxis = list(title = "Amount Collected"),
-      showlegend = FALSE
+      xaxis = list(range = c(min(data$year), max(data$year)))
+    ) |>
+    apply_plot_theme(
+      kind = "cartesian",
+      legend_position = "none",
+      x_title = "Year",
+      y_title = "Amount Collected"
     )
   
   return(p)
@@ -347,15 +311,17 @@ plot_waste_by_municipality <- function(data, selected_year, top_n) {
       toImageButtonOptions = list(
         format = 'svg', # one of png, svg, jpeg, webp
         filename = 'coll_waste_by_municipality',
-        # height = 1920,
         width = 1080,
         scale = 2)
     ) |> 
     layout(
-      #title = paste("Top", top_n, "Municipalities by Waste Collected in", selected_year),
-      xaxis = list(title = "Municipality", tickangle = -45),
-      yaxis = list(title = "Amount Collected"),
-      showlegend = FALSE
+      xaxis = list(tickangle = -45)
+    ) |>
+    apply_plot_theme(
+      kind = "cartesian",
+      legend_position = "none",
+      x_title = "Municipality",
+      y_title = "Amount Collected"
     )
   
   return(p)
@@ -432,7 +398,6 @@ plot_waste_map <- function(data,
       )
     ) |>
     layout(
-      hoverlabel = list(bgcolor = "white", font = list(family = "Arial", size = 12)),
       xaxis      = list(autorange = TRUE),
       yaxis      = list(autorange = TRUE),
       annotations = list(list(
@@ -441,9 +406,10 @@ plot_waste_map <- function(data,
           "<a href='https://www.openstreetmap.org/copyright'>© OpenStreetMap contributors</a> (ODbL)"
         ),
         x = 0, y = 0, xref = "paper", yref = "paper", xanchor = "left", yanchor = "bottom",
-        showarrow = FALSE, font = list(size = 10, color = "#6c757d")
+        showarrow = FALSE, font = list(size = 11, color = "#6c757d")
       ))
-    )
+    ) |>
+    apply_plot_theme(kind = "map", legend_position = "none")
 }
 
 plot_waste_types_by_year <- function(data) {
@@ -452,16 +418,17 @@ plot_waste_types_by_year <- function(data) {
     group_by(year, type_of_waste) |>
     summarize(total_collected = sum(total_collected, na.rm = TRUE),
               .groups = "drop") |>
+    mutate(waste_label = abbreviate_waste_label(type_of_waste)) |>
     ungroup()
   
   p <- plot_ly(
     data = summarized_data,
     x = ~as.factor(year),
     y = ~total_collected,
-    color = ~type_of_waste,
-    colors = waste_colors,
+    color = ~waste_label,
+    colors = waste_colors_abbr,
     type = 'bar',
-    text = ~paste("Year:", year, "<br>Total Collected:", total_collected),
+    text = ~paste("Year:", year, "<br>Type:", type_of_waste, "<br>Total Collected:", scales::comma(total_collected)),
     hoverinfo = 'text',
     textposition = 'inside',
     marker = list(
@@ -475,22 +442,18 @@ plot_waste_types_by_year <- function(data) {
       toImageButtonOptions = list(
         format = 'svg', # one of png, svg, jpeg, webp
         filename = 'coll_waste_types_by_year',
-        # height = 1920,
         width = 1080,
         scale = 2)
     ) |> 
     layout(
-      # title = "Waste Types Collected by Year",
-      xaxis = list(title = "Year"),
-      yaxis = list(title = "Amount Collected"),
       barmode = 'stack', # This creates the stacked bar effect
-      legend = list(
-        title=list(text='Type of Waste'),
-        orientation = "h",
-        x = 0.5,
-        xanchor = 'center',
-        y = -0.22
-      )
+      legend = list(title = list(text = 'Type of Waste'))
+    ) |>
+    apply_plot_theme(
+      kind = "cartesian",
+      legend_position = "right",
+      x_title = "Year",
+      y_title = "Amount Collected"
     )
   
   return(p)
@@ -521,14 +484,20 @@ plot_heatmap_by_region <- function(data) {
       toImageButtonOptions = list(
         format = 'svg', # one of png, svg, jpeg, webp
         filename = 'coll_heatmap_region_by_year',
-        # height = 1920,
         width = 1080,
         scale = 2)
     ) |>
     layout(
-      title = "Heatmap of Waste Collection by Region and Year",
-      xaxis = list(title = "Year"),
-      yaxis = list(title = "Statistical Region"),
+      title = "Heatmap of Waste Collection by Region and Year"
+    ) |>
+    apply_plot_theme(
+      kind = "cartesian",
+      legend_position = "none",
+      x_title = "Year",
+      y_title = "Statistical Region",
+      y_format = NULL
+    ) |>
+    layout(
       plot_bgcolor = "black"  # Background color shows through gaps
     )
   
@@ -649,22 +618,18 @@ p_combined <- combined_waste_data |>
     toImageButtonOptions = list(
       format = 'svg', # one of png, svg, jpeg, webp
       filename = 'combined_overview',
-      # height = 1920,
       width = 1080,
       scale = 2
     )
   ) |> 
   layout(
-    # title = "Waste Management Overview",
-    xaxis = list(title = "Year"),
-    yaxis = list(title = "Amount (tons)"),
-    hovermode = 'x unified',
-    legend = list(
-      orientation = "h",
-      x = 0.5,
-      xanchor = 'center',
-      y = 1.02
-    )
+    hovermode = 'x unified'
+  ) |>
+  apply_plot_theme(
+    kind = "cartesian",
+    legend_position = "top",
+    x_title = "Year",
+    y_title = "Amount (tons)"
   )
 
 #### p_sankey_category ----
@@ -805,11 +770,11 @@ p_sankey_category <- plot_ly(
     x = x_coords,
     y = y_coords,
     color = c(
-      rep("#708090", n_regions),           # Gray for regions
+      rep("#5C6773", n_regions),           # Slate for regions
       unname(waste_category_colors[categories]), # Category colors
-      rep("#0173B2", n_categories),        # Blue for Generated
-      rep("#DE8F05", n_categories),        # Orange for Collected  
-      rep("#029E73", n_categories)         # Green for Processing
+      rep(unname(PALETTES$metrics["Generated"]), n_categories),
+      rep(unname(PALETTES$metrics["Collected"]), n_categories),
+      rep(unname(PALETTES$metrics["For Processing"]), n_categories)
     ),
     pad = 5,
     thickness = 12,
@@ -827,15 +792,11 @@ p_sankey_category <- plot_ly(
     toImageButtonOptions = list(
       format = 'svg', # one of png, svg, jpeg, webp
       filename = 'sankey_category',
-      # height = 1920,
       width = 1080,
       scale = 2
     )
   ) |>
-  layout(
-    # title = "Waste Flow: Region → Category → Generation → Collection → Processing",
-    font = list(size = 10)
-  )
+  apply_plot_theme(kind = "sankey", legend_position = "none")
 
 #### p_region ----
 p_region <- combined_waste_data |>
@@ -845,10 +806,13 @@ p_region <- combined_waste_data |>
   plot_ly(x = ~statistical_region, y = ~total_value, color = ~metric,
           colors = waste_colors_comb,
           type = 'bar', orientation = 'v') |>
-  layout(# title = "Waste by Region (All Years Combined)",
-         xaxis = list(title = "Statistical Region"),
-         yaxis = list(title = "Amount (tons)"),
-         barmode = 'stack')
+  layout(barmode = 'stack') |>
+  apply_plot_theme(
+    kind = "cartesian",
+    legend_position = "top",
+    x_title = "Statistical Region",
+    y_title = "Amount (tons)"
+  )
 
 #### p_type ----
 p_type <- combined_waste_data |>
@@ -858,14 +822,29 @@ p_type <- combined_waste_data |>
   mutate(total_waste = sum(total_value)) |>
   ungroup() |>
   arrange(desc(total_waste)) |>
-  mutate(type_of_waste = factor(type_of_waste, levels = unique(type_of_waste))) |>
-  plot_ly(y = ~type_of_waste, x = ~total_value, color = ~metric,
-          colors = c("Generated" = "#0173B2", "Collected" = "#DE8F05", "For Processing" = "#029E73"),
-          type = 'bar', orientation = 'h') |>
-  layout(# title = "Waste by Type",
-         yaxis = list(title = "Type of Waste"),
-         xaxis = list(title = "Amount (tons)"),
-         barmode = 'stack')
+  mutate(
+    waste_label = abbreviate_waste_label(type_of_waste),
+    waste_label = factor(waste_label, levels = unique(waste_label))
+  ) |>
+  plot_ly(
+    y = ~waste_label,
+    x = ~total_value,
+    color = ~metric,
+    colors = PALETTES$metrics,
+    customdata = ~type_of_waste,
+    hovertemplate = "<b>%{customdata}</b><br>%{fullData.name}: %{x:,.1f} tons<extra></extra>",
+    type = 'bar',
+    orientation = 'h'
+  ) |>
+  layout(barmode = 'stack') |>
+  apply_plot_theme(
+    kind = "cartesian",
+    legend_position = "top",
+    x_title = "Amount (tons)",
+    y_title = "Type of Waste",
+    y_format = NULL,
+    x_format = ",.0f"
+  )
 
 # shinyServer ----
 shinyServer(function(input, output, session) {
@@ -1005,48 +984,50 @@ shinyServer(function(input, output, session) {
         name = "Total Generated Waste",
         type = 'scatter',
         mode = 'lines+markers',
-        line = list(color = '#009E73')
+        line = list(color = unname(PALETTES$generation_combined["Generated"])),
+        marker = list(color = unname(PALETTES$generation_combined["Generated"]))
       ) |>
       add_trace(
         y = ~total_waste_transferred,
         name = "Waste Transferred",
         type = 'scatter',
         mode = 'lines+markers',
-        line = list(color = '#F0E442')
+        line = list(color = unname(PALETTES$generation_combined["Transferred (RS)"])),
+        marker = list(color = unname(PALETTES$generation_combined["Transferred (RS)"]))
       ) |>
       add_trace(
         y = ~total_waste_stored_start,
         name = "Waste Stored at Start of Year",
         type = 'scatter',
         mode = 'lines+markers',
-        line = list(color = '#1f77b4')
+        line = list(color = unname(PALETTES$generation_combined["Treated by Producer"])),
+        marker = list(color = unname(PALETTES$generation_combined["Treated by Producer"]))
       ) |>
       add_trace(
         y = ~total_waste_stored_end,
         name = "Waste Stored at End of Year",
         type = 'scatter',
         mode = 'lines+markers',
-        line = list(color = '#ff7f0e')
+        line = list(color = unname(PALETTES$storage["End of Year"])),
+        marker = list(color = unname(PALETTES$storage["End of Year"]))
       ) |>
       config(
         toImageButtonOptions = list(
           format = 'svg', # one of png, svg, jpeg, webp
           filename = 'gnr_total_waste_combined_year',
-          # height = 1920,
           width = 1080,
           scale = 2)
       ) |> 
       layout(
-        # title = "Combined Waste Management Metrics Over Time",
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount (tons)", autorange = TRUE),
-        hovermode = "x unified",
-        legend = list(
-          orientation = "h",
-          x = 0.5,
-          xanchor = 'center',
-          y = 1.02
-        )
+        xaxis = list(autorange = TRUE),
+        yaxis = list(autorange = TRUE),
+        hovermode = "x unified"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "top",
+        x_title = "Year",
+        y_title = "Amount (tons)"
       )
   })
   
@@ -1073,15 +1054,19 @@ shinyServer(function(input, output, session) {
         toImageButtonOptions = list(
           format = 'svg', # one of png, svg, jpeg, webp
           filename = 'gnr_waste_by_region_year',
-          height = 600,
           width = NULL,
           scale = 3)
       ) |> 
       layout(
-        # title = "Total Waste Generation by Region and Year",
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Total Generated Waste (tons)", autorange = TRUE),
+        xaxis = list(autorange = TRUE),
+        yaxis = list(autorange = TRUE),
         hovermode = "x"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "right",
+        x_title = "Year",
+        y_title = "Total Generated Waste (tons)"
       )
     
     return(p)
@@ -1094,6 +1079,7 @@ shinyServer(function(input, output, session) {
       group_by(type_of_waste, year) |>
       summarize(total_generated_waste = sum(generated_in_the_year, na.rm = TRUE),
                 .groups = "drop") |>
+      mutate(waste_label = abbreviate_waste_label(type_of_waste)) |>
       ungroup()
     
     plot_ly() |>
@@ -1101,8 +1087,10 @@ shinyServer(function(input, output, session) {
         data = waste_by_type_year,
         x = ~year,
         y = ~total_generated_waste,
-        color = ~type_of_waste,
-        colors = waste_colors,
+        color = ~waste_label,
+        colors = waste_colors_abbr,
+        customdata = ~type_of_waste,
+        hovertemplate = "<b>%{customdata}</b><br>Year: %{x}<br>Generated: %{y:,.1f} tons<extra></extra>",
         type = 'scatter',
         mode = 'lines+markers'
       ) |>
@@ -1110,14 +1098,19 @@ shinyServer(function(input, output, session) {
         toImageButtonOptions = list(
           format = 'svg', # one of png, svg, jpeg, webp
           filename = 'gnr_waste_by_type_year',
-          # height = 1920,
           width = 1080,
           scale = 2)
       ) |> 
       layout(
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Total Generated Waste (tons)", autorange = TRUE),
+        xaxis = list(autorange = TRUE),
+        yaxis = list(autorange = TRUE),
         hovermode = "x"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "right",
+        x_title = "Year",
+        y_title = "Total Generated Waste (tons)"
       )
   })
   
@@ -1148,9 +1141,15 @@ shinyServer(function(input, output, session) {
             scale = 2)
         ) |> 
         layout(
-          xaxis = list(title = "Year", autorange = TRUE),
-          yaxis = list(title = "Total Generated Waste (tons)", autorange = TRUE),
+          xaxis = list(autorange = TRUE),
+          yaxis = list(autorange = TRUE),
           hovermode = "x"
+        ) |>
+        apply_plot_theme(
+          kind = "cartesian",
+          legend_position = "right",
+          x_title = "Year",
+          y_title = "Total Generated Waste (tons)"
         )
     } else {
       waste_by_category_total <- gnr_data |>
@@ -1186,20 +1185,7 @@ shinyServer(function(input, output, session) {
             width = 1080,
             scale = 2)
         ) |> 
-        layout(
-          title = list(
-            # text = "Total Waste Generation by Category",
-            font = list(size = 16)
-          ),
-          showlegend = TRUE,
-          legend = list(
-            orientation = "v",
-            x = 1,
-            y = 0.6,
-            font = list(size = 10) 
-          ),
-          margin = list(l = 20, r = 120, t = 100)
-        )
+        apply_plot_theme(kind = "pie", legend_position = "right")
     }
   })
   
@@ -1226,9 +1212,15 @@ shinyServer(function(input, output, session) {
           scale = 2)
       ) |> 
       layout(
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount Transferred (tons)", autorange = TRUE),
+        xaxis = list(autorange = TRUE),
+        yaxis = list(autorange = TRUE),
         hovermode = "x"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "none",
+        x_title = "Year",
+        y_title = "Amount Transferred (tons)"
       )
   })
   
@@ -1254,14 +1246,19 @@ shinyServer(function(input, output, session) {
         toImageButtonOptions = list(
           format = 'svg', # one of png, svg, jpeg, webp
           filename = 'gnr_waste_transferred_by_region_year',
-          # height = 1920,
           width = 1080,
           scale = 2)
       ) |> 
       layout(
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount Transferred (tons)", autorange = TRUE),
+        xaxis = list(autorange = TRUE),
+        yaxis = list(autorange = TRUE),
         hovermode = "x"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "right",
+        x_title = "Year",
+        y_title = "Amount Transferred (tons)"
       )
   })
   
@@ -1271,14 +1268,17 @@ shinyServer(function(input, output, session) {
       group_by(type_of_waste, year) |>
       summarize(total_sent = sum(waste_transferred_for_treatment_in_RS, na.rm = TRUE),
                 .groups = "drop") |>
+      mutate(waste_label = abbreviate_waste_label(type_of_waste)) |>
       ungroup()
     
     plot_ly(
       waste_transferred_by_type_year,
       x = ~year,
       y = ~total_sent,
-      color = ~type_of_waste,
-      colors = waste_colors,
+      color = ~waste_label,
+      colors = waste_colors_abbr,
+      customdata = ~type_of_waste,
+      hovertemplate = "<b>%{customdata}</b><br>Year: %{x}<br>Transferred: %{y:,.1f} tons<extra></extra>",
       type = 'scatter',
       mode = 'lines+markers'
     ) |>
@@ -1290,9 +1290,15 @@ shinyServer(function(input, output, session) {
           scale = 2)
       ) |>
       layout(
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount Transferred (tons)", autorange = TRUE),
+        xaxis = list(autorange = TRUE),
+        yaxis = list(autorange = TRUE),
         hovermode = "x"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "right",
+        x_title = "Year",
+        y_title = "Amount Transferred (tons)"
       )
   })
   
@@ -1312,16 +1318,16 @@ shinyServer(function(input, output, session) {
         type = 'scatter',
         mode = 'lines+markers',
         name = 'Start of Year',
-        line = list(color = '#1f77b4', width = 3),
-        marker = list(size = 8)
+        line = list(color = unname(PALETTES$storage["Start of Year"]), width = 3),
+        marker = list(size = 8, color = unname(PALETTES$storage["Start of Year"]))
       ) |>
       add_trace(
         y = ~stored_end,
         type = 'scatter',
         mode = 'lines+markers',
         name = 'End of Year',
-        line = list(color = '#ff7f0e', width = 3),
-        marker = list(size = 8)
+        line = list(color = unname(PALETTES$storage["End of Year"]), width = 3),
+        marker = list(size = 8, color = unname(PALETTES$storage["End of Year"]))
       ) |>
       config(
         toImageButtonOptions = list(
@@ -1332,16 +1338,15 @@ shinyServer(function(input, output, session) {
         )
       ) |>
       layout(
-        # title = "Temporarily Stored Waste: Start vs End of Year",
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
-        hovermode = "x unified",
-        legend = list(
-          orientation = "h",
-          x = 0.5,
-          xanchor = 'center',
-          y = 1.02
-        )
+        xaxis = list(autorange = TRUE),
+        yaxis = list(autorange = TRUE),
+        hovermode = "x unified"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "top",
+        x_title = "Year",
+        y_title = "Amount Stored (tons)"
       )
   })
   
@@ -1363,14 +1368,19 @@ shinyServer(function(input, output, session) {
         toImageButtonOptions = list(
           format = 'svg', # one of png, svg, jpeg, webp
           filename = 'gnr_waste_stored_end_year',
-          # height = 1920,
           width = 1080,
           scale = 2)
       ) |> 
       layout(
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
+        xaxis = list(autorange = TRUE),
+        yaxis = list(autorange = TRUE),
         hovermode = "x"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "none",
+        x_title = "Year",
+        y_title = "Amount Stored (tons)"
       )
     
   })
@@ -1398,20 +1408,24 @@ shinyServer(function(input, output, session) {
         toImageButtonOptions = list(
           format = 'svg', # one of png, svg, jpeg, webp
           filename = 'gnr_waste_stored_end_by_region_year',
-          # height = 1920,
           width = 1080,
           scale = 2)
       ) |> 
       layout(
         xaxis = list(
-          title = "Year",
           tickangle = 45,
           tickmode = "array",
           ticktext = unique(waste_stored_at_the_end_year_by_region$year),
           tickvals = unique(waste_stored_at_the_end_year_by_region$year)
         ),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
+        yaxis = list(autorange = TRUE),
         hovermode = "x"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "right",
+        x_title = "Year",
+        y_title = "Amount Stored (tons)"
       )
     
   })
@@ -1423,14 +1437,17 @@ shinyServer(function(input, output, session) {
       group_by(type_of_waste, year) |>
       summarize(total_stored = sum(temporarily_stored_end_year, na.rm = TRUE),
                 .groups = "drop") |>
+      mutate(waste_label = abbreviate_waste_label(type_of_waste)) |>
       ungroup()
     
     plot_ly(
       waste_stored_at_the_end_year_by_type,
       x = ~ year,
       y = ~ total_stored,
-      color = ~ type_of_waste,
-      colors = waste_colors,
+      color = ~ waste_label,
+      colors = waste_colors_abbr,
+      customdata = ~ type_of_waste,
+      hovertemplate = "<b>%{customdata}</b><br>Year: %{x}<br>Stored: %{y:,.1f} tons<extra></extra>",
       type = 'scatter',
       mode = 'lines+markers'
     ) |>
@@ -1438,20 +1455,24 @@ shinyServer(function(input, output, session) {
         toImageButtonOptions = list(
           format = 'svg', # one of png, svg, jpeg, webp
           filename = 'gnr_waste_stored_end_by_type_year',
-          # height = 1920,
           width = 1080,
           scale = 2)
       ) |> 
       layout(
         xaxis = list(
-          title = "Year",
           tickangle = 45,
           tickmode = "array",
           ticktext = unique(waste_stored_at_the_end_year_by_type$year),
           tickvals = unique(waste_stored_at_the_end_year_by_type$year)
         ),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
+        yaxis = list(autorange = TRUE),
         hovermode = "x"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "right",
+        x_title = "Year",
+        y_title = "Amount Stored (tons)"
       )
     
   })
@@ -1475,14 +1496,19 @@ shinyServer(function(input, output, session) {
         toImageButtonOptions = list(
           format = 'svg', # one of png, svg, jpeg, webp
           filename = 'gnr_waste_stored_start_year',
-          # height = 1920,
           width = 1080,
           scale = 2)
       ) |> 
       layout(
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
+        xaxis = list(autorange = TRUE),
+        yaxis = list(autorange = TRUE),
         hovermode = "x"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "none",
+        x_title = "Year",
+        y_title = "Amount Stored (tons)"
       )
     
   })
@@ -1510,20 +1536,24 @@ shinyServer(function(input, output, session) {
         toImageButtonOptions = list(
           format = 'svg', # one of png, svg, jpeg, webp
           filename = 'gnr_waste_stored_start_by_region_year',
-          # height = 1920,
           width = 1080,
           scale = 2)
       ) |> 
       layout(
         xaxis = list(
-          title = "Year",
           tickangle = 45,
           tickmode = "array",
           ticktext = unique(waste_stored_at_the_start_year_by_region$year),
           tickvals = unique(waste_stored_at_the_start_year_by_region$year)
         ),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
+        yaxis = list(autorange = TRUE),
         hovermode = "x"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "right",
+        x_title = "Year",
+        y_title = "Amount Stored (tons)"
       )
     
   })
@@ -1535,14 +1565,17 @@ shinyServer(function(input, output, session) {
       group_by(type_of_waste, year) |>
       summarize(total_stored = sum(temporarily_stored_start_year, na.rm = TRUE),
                 .groups = "drop") |>
+      mutate(waste_label = abbreviate_waste_label(type_of_waste)) |>
       ungroup()
     
     plot_ly(
       waste_stored_at_the_start_year_by_type,
       x = ~ year,
       y = ~ total_stored,
-      color = ~ type_of_waste,
-      colors = waste_colors,
+      color = ~ waste_label,
+      colors = waste_colors_abbr,
+      customdata = ~ type_of_waste,
+      hovertemplate = "<b>%{customdata}</b><br>Year: %{x}<br>Stored: %{y:,.1f} tons<extra></extra>",
       type = 'scatter',
       mode = 'lines+markers'
     ) |>
@@ -1550,20 +1583,24 @@ shinyServer(function(input, output, session) {
         toImageButtonOptions = list(
           format = 'svg', # one of png, svg, jpeg, webp
           filename = 'gnr_waste_stored_start_by_type_year',
-          # height = 1920,
           width = 1080,
           scale = 2)
       ) |> 
       layout(
         xaxis = list(
-          title = "Year",
           tickangle = 45,
           tickmode = "array",
           ticktext = unique(waste_stored_at_the_start_year_by_type$year),
           tickvals = unique(waste_stored_at_the_start_year_by_type$year)
         ),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
+        yaxis = list(autorange = TRUE),
         hovermode = "x"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "right",
+        x_title = "Year",
+        y_title = "Amount Stored (tons)"
       )
     
   })
@@ -1612,7 +1649,8 @@ shinyServer(function(input, output, session) {
     if(nrow(filtered_data) == 0) {
       return(plotly::plot_ly() |> 
                plotly::add_text(text = "No data available for selected filters", 
-                                x = 0.5, y = 0.5, showlegend = FALSE))
+                                x = 0.5, y = 0.5, showlegend = FALSE) |>
+               apply_plot_theme(kind = "cartesian", legend_position = "none", y_format = NULL))
     }
     
     yearly_data <- filtered_data |>
@@ -1630,7 +1668,7 @@ shinyServer(function(input, output, session) {
       geom_point(aes(y = total_end, color = "End of Year")) +
       geom_line(aes(y = total_start, color = "Start of Year", group = 1)) +
       geom_line(aes(y = total_end, color = "End of Year", group = 1)) +
-      scale_color_manual(values = c("Start of Year" = "#1f77b4", "End of Year" = "#ff7f0e")) +
+      scale_color_manual(values = PALETTES$storage) +
       scale_x_continuous(
         "year", 
         labels = yearly_data$year, 
@@ -1647,7 +1685,13 @@ shinyServer(function(input, output, session) {
           width = 1080,
           scale = 2)
       ) |> 
-      layout(xaxis = list(autorange = TRUE), yaxis = list(autorange = TRUE))
+      layout(xaxis = list(autorange = TRUE), yaxis = list(autorange = TRUE)) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "top",
+        x_title = "Year",
+        y_title = "Waste Amount (tons)"
+      )
   })
   
   ### Received ----
@@ -1658,7 +1702,7 @@ shinyServer(function(input, output, session) {
       "Total Waste Received",
       paste(format(total_waste_collected, big.mark = ","), " tons"),
       icon = icon("trash"),
-      color = "purple"
+      color = "navy"
     )
   })
   
@@ -1730,13 +1774,12 @@ shinyServer(function(input, output, session) {
       geom_line(aes(y = from_processors_RS, color = "From Processors (RS)")) +
       scale_color_manual(values = received_trend_colors) +
       labs(
-        y = "Waste Received",
+        y = "Waste Received (tons)",
         color = "Source"
       ) +
       theme_minimal() +
-      theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
       scale_x_continuous(breaks = unique(yearly_data_received$year)) +
-      scale_y_continuous(labels = label_number(scale = 1e-3, suffix = "k", accuracy = 1))
+      scale_y_continuous(labels = scales::comma)
     
     ggplotly(t) |> 
       config(
@@ -1746,7 +1789,17 @@ shinyServer(function(input, output, session) {
           width = 1080,
           scale = 2)
       ) |> 
-      layout(xaxis = list(autorange = TRUE), yaxis = list(autorange = TRUE))
+      layout(
+        xaxis = list(autorange = TRUE, tickangle = 0),
+        yaxis = list(autorange = TRUE, tickmode = "auto")
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "top",
+        x_title = "Year",
+        y_title = "Waste Received (tons)",
+        y_format = ",.0f"
+      )
   })
   
   updateSelectizeInput(
@@ -1778,7 +1831,8 @@ shinyServer(function(input, output, session) {
     if(nrow(data) == 0) {
       return(ggplotly(ggplot() + 
                         annotate("text", x = 1, y = 1, label = "No data available for the selected filters") +
-                        theme_void()))
+                        theme_void()) |>
+               apply_plot_theme(kind = "cartesian", legend_position = "none", y_format = NULL))
     }
     
     data$source <- factor(data$source, levels = source_mapping, labels = names(source_mapping))
@@ -1808,11 +1862,7 @@ shinyServer(function(input, output, session) {
     
     filename <- paste0("coll_waste_received_", input$plot_type_coll_received)
     
-    legend_config <- if(input$plot_type_coll_received == "faceted") {
-      list(orientation = "v", x = 1.02, xanchor = 'left', y = 0.5, yanchor = 'middle')
-    } else {
-      list(orientation = "h", x = 0.5, xanchor = 'center', y = 1.02)
-    }
+    legend_pos <- if (input$plot_type_coll_received == "faceted") "right" else "top"
     
     ggplotly(plot, tooltip = c("x", "y", "fill")) |>
       config(
@@ -1825,8 +1875,14 @@ shinyServer(function(input, output, session) {
       layout(
         hovermode = "x",
         xaxis = list(autorange = TRUE),
-        yaxis = list(autorange = TRUE),
-        legend = legend_config
+        yaxis = list(autorange = TRUE)
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = legend_pos,
+        x_title = "Statistical Region",
+        y_title = "Total Received Waste",
+        y_format = NULL
       )
   })
   
@@ -1913,9 +1969,13 @@ shinyServer(function(input, output, session) {
       ) |> 
       layout(
         title      = "Waste Collected by Municipality",
-        xaxis      = list(title = "Year", tickvals = unique(filtered_data$year)),
-        yaxis      = list(title = "Amount Collected (in tons)"),
-        showlegend = TRUE
+        xaxis      = list(tickvals = unique(filtered_data$year))
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = if (n_munis <= 5) "top" else "right",
+        x_title = "Year",
+        y_title = "Amount Collected (in tons)"
       )
   })
   
@@ -2009,9 +2069,13 @@ shinyServer(function(input, output, session) {
               colors = management_trend_colors,
               type = 'scatter', mode = 'lines+markers') |>
       layout(
-        xaxis = list(title = "Year"),
-        yaxis = list(title = "Amount"),
         legend = list(title = list(text = "Waste Management Type"))
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "top",
+        x_title = "Year",
+        y_title = "Amount (tons)"
       ) |>
       config(
         toImageButtonOptions = list(
@@ -2035,9 +2099,13 @@ shinyServer(function(input, output, session) {
         color = ~statistical_region,
         colors = region_colors
       ) |>
-      layout(
-        xaxis = list(title = "Amount"),
-        yaxis = list(title = "Statistical Region")
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "none",
+        x_title = "Amount",
+        y_title = "Statistical Region",
+        y_format = NULL,
+        x_format = ",.0f"
       )
   })
   
@@ -2070,23 +2138,24 @@ shinyServer(function(input, output, session) {
     }
     
     # Create the plot
-    filtered_data |> 
+    filtered_data |>
+      mutate(waste_label = abbreviate_waste_label(type_of_waste)) |>
       plot_ly(
         x = ~total_waste,
-        y = ~reorder(type_of_waste, -total_waste),
+        y = ~reorder(waste_label, -total_waste),
         type = 'bar',
-        color = ~type_of_waste,
-        colors = waste_colors
-      ) |> 
-      layout(
-        showlegend = FALSE,
-        xaxis = list(title = "Amount"),
-        yaxis = list(title = "Waste Type")# ,
-        # title = if(input$yearFilter == "All Years") {
-        #   "Waste Management by Type (All Years Combined)"
-        # } else {
-        #   paste("Waste Management by Type -", input$yearFilter)
-        # }
+        color = ~waste_label,
+        colors = waste_colors_abbr,
+        customdata = ~type_of_waste,
+        hovertemplate = "<b>%{customdata}</b><br>Amount: %{x:,.1f} tons<extra></extra>"
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "none",
+        x_title = "Amount",
+        y_title = "Waste Type",
+        y_format = NULL,
+        x_format = ",.0f"
       )
   })
   
@@ -2115,9 +2184,13 @@ shinyServer(function(input, output, session) {
       ) |>
       layout(
         title = paste("Waste Analysis", input$region, "-", input$wasteType),
-        xaxis = list(title = "Year"),
-        yaxis = list(title = "Amount"),
         legend = list(title = list(text = "Waste Destination"))
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "top",
+        x_title = "Year",
+        y_title = "Amount"
       )
   })
   
@@ -2290,7 +2363,7 @@ shinyServer(function(input, output, session) {
       geom_point(aes(y = total_end, color = "End of Year")) +
       geom_line(aes(y = total_start, color = "Start of Year", group = 1)) +
       geom_line(aes(y = total_end, color = "End of Year", group = 1)) +
-      scale_color_manual(values = c("Start of Year" = "#1f77b4", "End of Year" = "#ff7f0e")) +
+      scale_color_manual(values = PALETTES$storage) +
       scale_x_continuous(
         "Year", 
         labels = yearly_data$year, 
@@ -2307,7 +2380,13 @@ shinyServer(function(input, output, session) {
           width = 1080,
           scale = 2)
       ) |> 
-      layout(xaxis = list(autorange = TRUE), yaxis = list(autorange = TRUE))
+      layout(xaxis = list(autorange = TRUE), yaxis = list(autorange = TRUE)) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "top",
+        x_title = "Year",
+        y_title = "Waste Amount (tons)"
+      )
   })
   
   ### Received ----
@@ -2335,7 +2414,8 @@ shinyServer(function(input, output, session) {
                 name = "Total Newly Received", 
                 type = 'scatter', 
                 mode = 'lines+markers',
-                line = list(width = 3, color = "#1f77b4")) |>
+                line = list(width = 3, color = "#111827"),
+                marker = list(color = "#111827")) |>
       add_trace(y = ~untreated_waste_from_storage_start_year, 
                 name = "Opening Stock, Untreated (not in total)", 
                 type = 'scatter', 
@@ -2372,14 +2452,13 @@ shinyServer(function(input, output, session) {
           scale = 2)
       ) |>
       layout(
-        xaxis = list(title = "Year"),
-        yaxis = list(title = "Amount Received"),
-        legend = list(
-          orientation = "v",
-          x = 1.02,
-          y = 1
-        ),
         hovermode = 'x unified'
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "right",
+        x_title = "Year",
+        y_title = "Amount Received"
       )
   })
   
@@ -2409,10 +2488,11 @@ shinyServer(function(input, output, session) {
             width = 1080,
             scale = 2)
         ) |> 
-        layout(
-          xaxis = list(title = "Statistical Region"),
-          yaxis = list(title = "Amount Received"),
-          showlegend = FALSE
+        apply_plot_theme(
+          kind = "cartesian",
+          legend_position = "none",
+          x_title = "Statistical Region",
+          y_title = "Amount Received"
         )
       
     } else if(input$plot_selection_region == "pie") {
@@ -2448,19 +2528,7 @@ shinyServer(function(input, output, session) {
             scale = 2
           )
         ) |>  
-        layout(
-          title = list(
-            font = list(size = 16)
-          ),
-          showlegend = T,
-          legend = list(
-            orientation = "v",
-            x = 1,
-            y = 0.6,
-            font = list(size = 10) 
-          ),
-          margin = list(l = 20, r = 120, t = 100)
-        )
+        apply_plot_theme(kind = "pie", legend_position = "right")
     }
   })
   
@@ -2473,14 +2541,17 @@ shinyServer(function(input, output, session) {
   
   # Create the plotly bar chart for total waste by type of waste
   output$plot_waste_type <- renderPlotly({
-    plot_ly(
-      waste_type_total,
-      x = ~total_waste,
-      y = ~reorder(type_of_waste, -total_waste),
-      color = ~type_of_waste,
-      colors = waste_colors,
-      type = 'bar'
-    ) |>
+    waste_type_total |>
+      mutate(waste_label = abbreviate_waste_label(type_of_waste)) |>
+      plot_ly(
+        x = ~total_waste,
+        y = ~reorder(waste_label, -total_waste),
+        color = ~waste_label,
+        colors = waste_colors_abbr,
+        customdata = ~type_of_waste,
+        hovertemplate = "<b>%{customdata}</b><br>Amount Received: %{x:,.1f} tons<extra></extra>",
+        type = 'bar'
+      ) |>
       config(
         toImageButtonOptions = list(
           format = 'svg', # one of png, svg, jpeg, webp
@@ -2489,11 +2560,13 @@ shinyServer(function(input, output, session) {
           scale = 2
         )
       ) |> 
-      layout(
-        # title = "Total Waste Received by Type of Waste",
-        xaxis = list(title = "Amount Received"),
-        yaxis = list(title = "Type of Waste"),
-        showlegend = FALSE
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "none",
+        x_title = "Amount Received",
+        y_title = "Type of Waste",
+        y_format = NULL,
+        x_format = ",.0f"
       )
   })
   
@@ -2614,15 +2687,18 @@ shinyServer(function(input, output, session) {
       for(waste_type in unique(category_data$type_of_waste)) {
         type_data <- category_data |> filter(type_of_waste == waste_type)
         
+        waste_label <- abbreviate_waste_label(waste_type)
         p <- p |> add_trace(
-          data = type_data,
+          data = type_data |> mutate(waste_label = waste_label),
           x = ~year, 
           y = ~waste_for_processing,
-          color = ~type_of_waste,
-          colors = waste_colors, 
+          color = ~waste_label,
+          colors = waste_colors_abbr,
+          customdata = ~type_of_waste,
+          hovertemplate = "<b>%{customdata}</b><br>Year: %{x}<br>For Processing: %{y:,.1f} tons<extra></extra>",
           type = 'scatter', 
           mode = 'lines+markers',
-          name = waste_type,
+          name = waste_label,
           legendgroup = category,
           legendgrouptitle = list(text = category)
         )
@@ -2638,16 +2714,17 @@ shinyServer(function(input, output, session) {
           scale = 2)
       ) |> 
       layout(
-        # title = "Waste Treatment Over Time by Waste Type (in tons)",
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount of Waste Entering Treatment Process", autorange = TRUE),
-        legend = list(
-          orientation = "v",
-          x = 1.05,
-          y = 1,
-          groupclick = "toggleitem",
-          font = list(size = 10)
-        )
+        xaxis = list(autorange = TRUE),
+        yaxis = list(autorange = TRUE)
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "right",
+        x_title = "Year",
+        y_title = "Amount Entering Treatment (tons)"
+      ) |>
+      layout(
+        legend = list(groupclick = "toggleitem")
       )
     
     return(p)
@@ -2727,7 +2804,13 @@ shinyServer(function(input, output, session) {
         )
       ) |> 
       layout(xaxis = list(autorange = TRUE),
-             yaxis = list(autorange = TRUE))
+             yaxis = list(autorange = TRUE)) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "right",
+        x_title = "Year",
+        y_title = "Waste Collected (tons)"
+      )
   })
   
   # Render region comparison plot
@@ -2760,15 +2843,16 @@ shinyServer(function(input, output, session) {
       ) |> 
       layout(
         xaxis = list(
-          title = "Statistical Region",
           tickangle = 45,
           automargin = TRUE
         ),
-        yaxis = list(
-          title = "Waste Collected"
-        ),
-        showlegend = FALSE,
         margin = list(b = 100)
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "none",
+        x_title = "Statistical Region",
+        y_title = "Waste Collected"
       )
   })
   
@@ -2778,19 +2862,21 @@ shinyServer(function(input, output, session) {
       group_by(type_of_waste) |>
       summarise(total_waste = sum(waste_collected_by_municipality, na.rm = TRUE)) |>
       arrange(desc(total_waste)) |>
-      filter(!is.na(type_of_waste))
+      filter(!is.na(type_of_waste)) |>
+      mutate(waste_label = abbreviate_waste_label(type_of_waste))
     
     plot_ly(
       data = waste_type_data,
-      labels = ~type_of_waste,
+      labels = ~waste_label,
       values = ~total_waste,
+      customdata = ~type_of_waste,
       type = 'pie',
       marker = list(
-        colors = waste_colors,
+        colors = unname(waste_colors[waste_type_data$type_of_waste]),
         line = list(color = 'black', width = 0.6) 
       ),
       hovertemplate = paste(
-        "<b>%{label}</b><br>",
+        "<b>%{customdata}</b><br>",
         "Waste Collected: %{value:,}<br>",
         "Percentage: %{percent}<br>",
         "<extra></extra>"
@@ -2806,19 +2892,7 @@ shinyServer(function(input, output, session) {
           scale = 2
         )
       ) |> 
-      layout(
-        # title = list(
-        #   text = "Municipal Waste by Type",
-        #   font = list(size = 16)
-        # ),
-        showlegend = TRUE,
-        legend = list(
-          orientation = "v",
-          x = 1.02,
-          y = 0.5
-        ),
-        margin = list(l = 170, r = 50, t = 50, b = 50)
-      )
+      apply_plot_theme(kind = "pie", legend_position = "right")
   })
   
   ### Input Treatment ----
@@ -2854,20 +2928,24 @@ shinyServer(function(input, output, session) {
   # Mass Change by Year
   output$inputTreatmentByYear <- renderPlotly({
     
-    df <- filtered_input_data() |>  mutate(year = factor(year))
+    df <- filtered_input_data() |>
+      mutate(
+        year = factor(year),
+        waste_label = abbreviate_waste_label(type_of_waste)
+      )
     
     plot_ly(
       df,
       x = ~year,
       y = ~mass_change,
       type = 'bar',
-      color = ~type_of_waste,
-      colors = waste_colors,
+      color = ~waste_label,
+      colors = waste_colors_abbr,
       text = ~ paste(
         "Year:",
         year,
         "<br>Mass Change:",
-        mass_change,
+        scales::comma(mass_change),
         "tons",
         "<br>Type of Waste:",
         type_of_waste
@@ -2890,11 +2968,14 @@ shinyServer(function(input, output, session) {
         )
       ) |> 
       layout(
-        #title = "Mass Change During Treatment Over the Years by Waste Type",
         barmode = 'stack',
-        xaxis = list(title = "Year"),
-        yaxis = list(title = "Total Mass Change"),
-        legend = list(title=list(text='Type of Waste'))
+        legend = list(title = list(text = 'Type of Waste'))
+      ) |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "right",
+        x_title = "Year",
+        y_title = "Total Mass Change"
       )
   })
   
@@ -3349,38 +3430,46 @@ shinyServer(function(input, output, session) {
         target_idx = match(target, all_nodes) - 1
       )
     
+    destinations <- c("Collectors (Slovenia)", "Treatment Operators (Slovenia)", 
+                      "EU Member States", "Non-EU Countries", "Self Storage", 
+                      "No Further Management")
+
     # Assign colors based on node type
     node_colors <- sapply(all_nodes, function(node) {
-      destinations <- c("Collectors (Slovenia)", "Treatment Operators (Slovenia)", 
-                        "EU Member States", "Non-EU Countries", "Self Storage", 
-                        "No Further Management")
-      
       if (grepl("\\(Input\\)$", node)) {
-        return("#3498db")  # Blue for input waste
+        return("#0173B2")  # Blue for input waste
       } else if (grepl("\\(Treatment\\)$", node)) {
-        return("#f39c12")  # Orange for treatment operations
+        return("#DE8F05")  # Orange for treatment operations
       } else if (grepl("\\(Output\\)$", node)) {
-        return("#2ecc71")  # Green for output waste
+        return("#029E73")  # Green for output waste
       } else if (grepl("\\(Further Treatment\\)$", node)) {
-        return("#9b59b6")  # Purple for further treatment
+        return("#483E8C")  # Purple for further treatment
       } else if (node %in% destinations) {
-        return("#e74c3c")  # Red for destinations
+        return("#C73E1D")  # Red for destinations
       } else {
-        return("#95a5a6")  # Gray for unknown
+        return("#9CA3AF")  # Gray for unknown
       }
     })
+
+    node_labels <- vapply(all_nodes, function(node) {
+      if (node %in% destinations) {
+        return(node)
+      }
+      base <- sub("\\s*\\((Input|Treatment|Output|Further Treatment)\\)$", "", node)
+      abbreviate_waste_label(base, max_chars = 32)
+    }, character(1), USE.NAMES = FALSE)
     
     # Create title based on dataset
     if (input$dataset_selector == "data_2020_2024") {
       title_text <- paste0("Waste Management Flow (", 
                            input$year_filter_mgmt[1], "-", 
                            input$year_filter_mgmt[2], ")<br>",
-                           "<sup style='font-size: 10px;'>Blue: Input Waste | Green: Output Waste | Red: Destinations</sup>")
+                           "<sup style='font-size: 12px;'>Blue: Input Waste | Green: Output Waste | Red: Destinations</sup>")
     } else {
       title_text <- paste0("Waste Transformation & Management Flow (", 
                            input$year_filter_mgmt[1], "-", 
                            input$year_filter_mgmt[2], ")<br>",
-                           "<sup style='font-size: 10px;'>Blue: Input | Orange: Treatment | Green: Output | Purple: Further Treatment | Red: Destinations</sup>")
+                           "<sup style='font-size: 12px;'>Blue: Input | Orange: Treatment | Green: Output | Purple: Further Treatment | Red: Destinations</sup>")
     }
     
     # Create Sankey plot
@@ -3388,7 +3477,9 @@ shinyServer(function(input, output, session) {
       type = "sankey",
       orientation = "h",
       node = list(
-        label = all_nodes,
+        label = node_labels,
+        customdata = all_nodes,
+        hovertemplate = "%{customdata}<br>%{value:,.2f} tons<extra></extra>",
         color = node_colors,
         pad = 15,
         thickness = 20,
@@ -3405,10 +3496,10 @@ shinyServer(function(input, output, session) {
         title = list(
           text = title_text,
           font = list(size = 16)
-        ),
-        font = list(size = 11),
-        margin = list(l = 20, r = 20, t = 80, b = 20)
-      )
+        )
+      ) |>
+      apply_plot_theme(kind = "sankey", legend_position = "none") |>
+      layout(margin = list(l = 20, r = 36, t = 80, b = 20))
   })
   
   # Summary table 
@@ -3483,8 +3574,8 @@ shinyServer(function(input, output, session) {
     # Combine summary with totals
     final_summary <- bind_rows(summary, totals_row)
     
-    return(final_summary)
-  }, striped = TRUE, hover = TRUE, bordered = TRUE, spacing = 'xs')
+    return(format_summary_table(final_summary))
+  }, striped = FALSE, hover = TRUE, bordered = FALSE, spacing = 'm')
   
   
 })
