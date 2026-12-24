@@ -61,6 +61,25 @@ if (!require("echarts4r.maps")) {
 # Apply the function to each package in the list
 lapply(packages, install_and_load)
 
+# Waste codes in scope, as in green-up-project.qmd
+codes <- c(
+  "02 01 07",
+  "03 01 01",
+  "03 01 05",
+  "03 01 99",
+  "03 03 01",
+  "03 03 08",
+  "15 01 01",
+  "15 01 03",
+  "17 02 01",
+  "19 12 01",
+  "19 12 07", 
+  "20 01 01",
+  "20 01 37*",
+  "20 01 38",
+  "20 03 07"
+)
+
 # List of municipalities for each region
 POMURSKA <- c(
   "APAČE",
@@ -497,6 +516,24 @@ g.2017.data <- g.2017.data.1 |>
     )
   ) 
 
+# The two 2016 tables disagree on the region of 17 company/code pairs, and the join below would
+# drop their management rows. Give those rows the region from the generation table.
+g.2016.regions <- g.2016.data.1 |>
+  distinct(name_of_company, waste_code, statistical_region) |>
+  filter(n() == 1, .by = c(name_of_company, waste_code))
+
+g.2016.moved <- g.2016.data.2 |>
+  anti_join(g.2016.data.1, by = c("name_of_company", "waste_code", "statistical_region")) |>
+  select(-statistical_region) |>
+  left_join(g.2016.regions, by = c("name_of_company", "waste_code"))
+stopifnot(!anyNA(g.2016.moved$statistical_region))
+
+g.2016.data.2 <- g.2016.data.2 |>
+  semi_join(g.2016.data.1, by = c("name_of_company", "waste_code", "statistical_region")) |>
+  bind_rows(g.2016.moved) |>
+  group_by(year, name_of_company, statistical_region, waste_code, type_of_waste, waste_category) |>
+  summarise(across(where(is.numeric), ~ sum(.x, na.rm = TRUE)), .groups = "drop")
+
 g.2016.data <- g.2016.data.1 |>
   left_join(
     g.2016.data.2,
@@ -686,7 +723,7 @@ initial_stock <- combined_data  |>
 rates_daily <- combined_data |> 
   group_by(statistical_region, waste_code) |> 
   summarise(
-    annual_tonnes = sum(generated_in_the_year, na.rm = TRUE),
+    annual_tonnes = sum(generated_in_the_year, na.rm = TRUE) / n_distinct(combined_data$year),
     .groups="drop"
   ) |> 
   mutate(
@@ -802,6 +839,9 @@ waste.storage.2019.data <- read_csv("2019 data/2019 filtered/collection/waste_st
 waste.storage.2018.data <- read_csv("2018 data/2018 filtered/collection/waste_storage_18.csv")
 waste.storage.2017.data <- read_csv("2017 data/2017 filtered/collection/waste_storage_17.csv")
 waste.storage.2016.data <- read_csv("2016 data/2016 filtered/collection/waste_storage_16.csv")
+
+waste.storage.2016.data <- waste.storage.2016.data |>
+  mutate(waste_stored_change = waste_stored_end_year - waste_stored_start_year)
 
 waste.storage.2017.data <- waste.storage.2017.data |>
   mutate(waste_stored_change = waste_stored_end_year - waste_stored_start_year)
@@ -2516,28 +2556,30 @@ waste.storage.2021.data <- waste.storage.2021.data |>
   ungroup()
 
 waste.storage.2022.data <- waste.storage.2022.data |>
-  dplyr::select(year, statistical_region, type_of_waste, quantity_stored_start_year) |>
-  rename(waste_stored_start_year = quantity_stored_start_year) |>
+  group_by(year, statistical_region, type_of_waste) |>
+  summarize(waste_stored_start_year = sum(quantity_stored_start_year, na.rm = TRUE), .groups = "drop") |>
   mutate(waste_stored_end_year = NA_real_)
 
+# 2022 names only the stored waste. 2023 and 2024 also name the treated input, so use the output code
+# there to keep the three years on one basis. Products that are no longer waste have no output code.
 filtered_2023 <- waste.storage.2023.data |>
-  group_by(year, statistical_region, type_of_waste_inlet) |>
+  filter(treatment_outlet_waste_code %in% codes) |>
+  group_by(year, statistical_region, type_of_waste_outlet) |>
   summarize(waste_stored_start_year = sum(quantity_stored_start_year, na.rm = TRUE)) |>
   ungroup() |>
   filter(waste_stored_start_year != 0) |>
-  filter(str_detect(type_of_waste_inlet, "(?i)wood|bark|sawdust|cork|paper|cardboard")) |>
-  rename(type_of_waste = type_of_waste_inlet) |>
+  rename(type_of_waste = type_of_waste_outlet) |>
   mutate(waste_stored_end_year = NA_real_)
 
 waste.storage.2023.data <- filtered_2023
 
 filtered_2024 <- waste.storage.2024.data |>
-  group_by(year, statistical_region, type_of_waste_inlet) |>
+  filter(treatment_outlet_waste_code %in% codes) |>
+  group_by(year, statistical_region, type_of_waste_outlet) |>
   summarize(waste_stored_start_year = sum(quantity_stored_start_year, na.rm = TRUE)) |>
   ungroup() |>
   filter(waste_stored_start_year != 0) |>
-  filter(str_detect(type_of_waste_inlet, "(?i)wood|bark|sawdust|cork|paper|cardboard")) |>
-  rename(type_of_waste = type_of_waste_inlet) |>
+  rename(type_of_waste = type_of_waste_outlet) |>
   mutate(waste_stored_end_year = NA_real_)
 
 waste.storage.2024.data <- filtered_2024
@@ -2579,21 +2621,24 @@ waste.storage.2019.data <- waste.storage.2019.data |>
 
 combined_storage_data <- bind_rows(waste.storage.2016.data, waste.storage.2017.data, waste.storage.2018.data, waste.storage.2019.data, waste.storage.2020.data, waste.storage.2021.data, waste.storage.2022.data, waste.storage.2023.data, waste.storage.2024.data)
 
-# Factor the year column
-combined_storage_data$year <- factor(combined_storage_data$year)
+# From 2022 Table 1 has only the 1 January stock, so the end of a year is the next year's opening
+# stock, matched on the calendar year. A series missing from the next year's table counts as 0. The latest year
+# stays NA, and so does next_year_start in 2021, because the 2022 stock is defined differently. Table 4 has a 31 December stock too, but it also covers untreated waste.
+storage_keys <- c("year", "statistical_region", "type_of_waste")
+last_storage_year <- max(combined_storage_data$year)
 
-# Add a lagged column to compare end year with next year's start year
+next_year_stock <- combined_storage_data |>
+  transmute(year = year - 1, statistical_region, type_of_waste, next_year_start = waste_stored_start_year)
+
 combined_storage_data <- combined_storage_data |>
-  arrange(statistical_region, type_of_waste, year) |>
-  group_by(statistical_region, type_of_waste) |>
-  mutate(next_year_start = lead(waste_stored_start_year, 1)) |>
-  ungroup() |>
-  # from 2022 SURS no longer reports end-of-year stock; use next year's start
-  mutate(waste_stored_end_year = ifelse(
-    as.integer(as.character(year)) >= 2022,
-    next_year_start,
-    waste_stored_end_year
-  ))
+  full_join(next_year_stock, by = storage_keys, relationship = "one-to-one") |>
+  filter(year >= 2022 | !is.na(waste_stored_start_year)) |>
+  mutate(
+    next_year_start = if_else(year < last_storage_year & year != 2021, coalesce(next_year_start, 0), NA_real_),
+    waste_stored_start_year = coalesce(waste_stored_start_year, 0),
+    waste_stored_end_year = if_else(year >= 2022, next_year_start, waste_stored_end_year)
+  ) |>
+  arrange(statistical_region, type_of_waste, year)
 
 # export
 write_csv(combined_storage_data, "Interface/Visualization/data/trt_storage_combined.csv")
@@ -2808,8 +2853,8 @@ waste.generated.2016.data <- read_csv("2016 data/2016 filtered/treatment/waste_g
 waste.generated.2017.data <- read_csv("2017 data/2017 filtered/treatment/waste_generated_and_untreated_17.csv")
 waste.generated.2018.data <- read_csv("2018 data/2018 filtered/treatment/waste_generated_18.csv")
 waste.generated.2019.data <- read_csv("2019 data/2019 filtered/treatment/waste_generated_in_treatment_process_19.csv")
-waste.generated.2020.data <- read_csv("2020 data/2020 filtered/treatment/management_of_waste_from_treatment_operations_and_untreated_waste_20.csv")
-waste.generated.2021.data <- read_csv("2021 data/2021 filtered/treatment/management_of_waste_from_treatment_operations_and_untreated_waste_21.csv")
+waste.generated.2020.data <- read_csv("2020 data/2020 filtered/treatment/waste_management_20.csv")
+waste.generated.2021.data <- read_csv("2021 data/2021 filtered/treatment/waste_management_21.csv")
 
 colnames(waste.generated.2016.data)
 colnames(waste.generated.2017.data)
@@ -2920,27 +2965,21 @@ management.all.data <- bind_rows(
   management.2024.data
 )
 
-codes <- c(
-  "02 01 07",
-  "03 01 01",
-  "03 01 05",
-  "03 01 99",
-  "03 03 01",
-  "03 03 08",
-  "15 01 01",
-  "15 01 03",
-  "17 02 01",
-  "19 12 01",
-  "19 12 07", 
-  "20 01 01",
-  "20 01 37*",
-  "20 01 38",
-  "20 03 07"
-)
-
-# Filter to keep only rows with these waste codes; source files carry exact-duplicate rows
+# Keep rows whose input code is in scope. The 2020 source leaves the input code blank on 570 of 936
+# rows; those are kept by output code and marked in scope_basis. Source files carry exact-duplicate zero rows.
 management.all.data <- management.all.data |>
-  filter(treatment_inlet_delivered_waste_code %in% codes) |>
+  mutate(
+    scope_basis = case_when(
+      treatment_inlet_delivered_waste_code %in% codes ~ "input",
+      year == 2020 & is.na(treatment_inlet_delivered_waste_code) &
+        treatment_outlet_delivered_waste_code %in% codes ~ "output"
+    ),
+    across(
+      c(input_waste_name, waste_category),
+      ~ if_else(scope_basis == "output", "Not reported (2020, by output code)", .x)
+    )
+  ) |>
+  filter(!is.na(scope_basis)) |>
   distinct()
 
 # Export

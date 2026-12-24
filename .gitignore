@@ -62,3 +62,6 @@ Interface/Visualization/images/
 
 # Private planning notes — local only, never published
 plans/
+# Parsed-workbook cache for verification/
+verification/.cache/
+__pycache__/
