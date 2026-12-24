@@ -2750,6 +2750,10 @@ waste.collected.2021.data <- rename(waste.collected.2021.data, all_of(received_f
 
 combined_collected_data <- bind_rows(waste.collected.2016.data, waste.collected.2017.data, waste.collected.2018.data, waste.collected.2019.data, waste.collected.2020.data, waste.collected.2021.data, waste.collected.2022.data, waste.collected.2023.data, waste.collected.2024.data)
 
+# From 2022 ARSO's total includes the untreated stock on 1 January, which was not received that year
+combined_collected_data <- combined_collected_data |>
+  mutate(waste_newly_received = total_waste_received - untreated_waste_from_storage_start_year, .after = total_waste_received)
+
 # export
 write_csv(combined_collected_data, "Interface/Visualization/data/trt_collected_combined.csv")
 ```

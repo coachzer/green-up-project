@@ -18,9 +18,9 @@ or open `Interface/Visualization/server.R` in RStudio and click **Run App**. Req
 
 ### Rebuilding the data
 
-Only the **raw SURS source files** (the `.xls`/`.xlsx` workbooks under each `<year> data/` directory) and the `.qmd` pipeline are tracked in git. Every CSV, plot, and widget below is **generated** and is **not** committed — regenerate it locally by rendering the pipeline.
+Only the **raw ARSO source files** (the `.xls`/`.xlsx` workbooks under each `<year> data/` directory) and the `.qmd` pipeline are tracked in git. Every CSV, plot, and widget below is **generated** and is **not** committed — regenerate it locally by rendering the pipeline.
 
-1. Place the raw SURS Excel files for the new year in a `<year> data/` directory (follow the structure of `2024 data/`).
+1. Place the raw ARSO Excel files for the new year in a `<year> data/` directory (follow the structure of `2024 data/`).
 2. Render `green-up-project.qmd` → writes per-year filtered CSVs into each `<year> data/<year> filtered/...`.
 3. Render `analysis.qmd` → writes the combined CSVs the dashboard reads, plus analysis plots/widgets.
 4. Run the dashboard: `shiny::runApp("Interface/Visualization")`.
@@ -105,7 +105,7 @@ The analysis will focus on the following waste codes:
 
 ### green-up-project.qmd
 
-This file focuses on cleaning the raw data obtained from the SURS website. It includes steps for data wrangling and preprocessing to ensure that the data is in a consistent and analyzable format.
+This file focuses on cleaning the raw data published by ARSO, the Slovenian Environment Agency. It includes steps for data wrangling and preprocessing to ensure that the data is in a consistent and analyzable format.
 
 ### analysis.qmd
 
@@ -124,7 +124,7 @@ Packages are grouped by the component that loads them. Each component installs a
 ### Cleaning pipeline (`green-up-project.qmd`)
 
 - **tidyverse**: For data manipulation and analysis.
-- **readxl**: For reading the raw SURS Excel files.
+- **readxl**: For reading the raw ARSO Excel files.
 - **openxlsx**: For writing Excel files.
 - **gt** / **gtExtras**: For creating and enhancing tables.
 - **purrr**: For functional programming and iteration.
@@ -174,13 +174,16 @@ The rows exist in the raw workbooks; the pipeline drops them for some tables and
 
 ### Definitions to know before reusing a CSV
 
-- **`trt_storage_combined.csv`**: through 2021, all stored waste. From 2022, only waste produced by treatment in earlier years, by the code of the stored waste, so 2021 and 2022 are not comparable. Products that are no longer waste are left out. `waste_stored_end_year` from 2022 is not a reported figure: it is the next year's 1 January stock, and the latest year is `NA`. `next_year_start` is also `NA` in 2021, because the 2022 stock is defined differently. In 2016–2020, when both were reported, the national figures differed by up to 25%.
+- **`trt_treatment_combined.csv`**: includes waste that was only stored, not treated (`treatment_process` = `BO`): 21,677 t in 2016, 34,923 t in 2017, 23,365 t in 2022, 34,837 t in 2023 and 17,380 t in 2024, and 0.3% or less in 2018–2021. Leave those rows out of treatment totals, as the dashboard does. A batch treated in several steps is counted at each step.
+- **`trt_collected_combined.csv`**: from 2022, `total_waste_received` includes the untreated stock on 1 January (15,823 t in 2022, 16,922 t in 2023, 37,366 t in 2024). `waste_newly_received` leaves it out and is comparable across years, so use it for trends.
+- **`trt_storage_combined.csv`**: through 2021, all stored waste. From 2022, only waste produced by treatment in earlier years, by the code of the stored waste, so 2021 and 2022 are not comparable. Untreated stock on 1 January is a further 15,823 t in 2022, in `trt_collected_combined.csv` as `untreated_waste_from_storage_start_year`. Stock on 31 December is in `trt_management_22_23_24.csv` as `waste_sent_to_self_storage_end_year`, best filtered by output code. Products that are no longer waste are left out. `waste_stored_end_year` from 2022 is not a reported figure: it is the next year's 1 January stock, and the latest year is `NA`. `next_year_start` is also `NA` in 2021, because the 2022 stock is defined differently. In 2016–2020, when both were reported, the national figures differed by up to 25%.
 - **`trt_management_combined.csv`**: rows are in scope by input code. The 2020 source leaves that code blank on 570 of 936 rows, so those are in scope by output code instead (`scope_basis` = `output`), with "Not reported (2020, by output code)" as their input name and category. 2020 totals are therefore not strictly comparable with later years.
 - **`trt_management_22_23_24.csv`**: includes 231 rows whose input code is out of scope, kept because their output code is in scope. Filter on `treatment_inlet_delivered_waste_code` before totalling.
-- **`coll_storage_combined.csv`**: the published 2020 sheet has 1,308 generator rows pasted below the collector rows. The pipeline drops them.
+- **`coll_storage_combined.csv`**: the published 2020 sheet has 1,308 generator rows pasted below the collector rows. They are a copy of the 2020 generation workbook, and ARSO never corrected the file. The pipeline drops them.
 - **`coll_management_combined.csv`**: `total_waste_given_away` is the sum of the four destinations. Stock in the collector's own warehouse is not included.
-- **`gnr_combined.csv`**: in 2016 the two source tables name different regions for 17 company/code pairs (9,994 t). For 15 of them both parts are counted in the region given by the generation table. The other two are Gozdarstvo Grča (9,622 t), counted in JUGOVZHODNA SLOVENIJA: its address, the 2016 management table and its 2017 and 2018 reports all point there.
+- **`gnr_combined.csv`**: in 2016 the two source tables name different regions for 17 company/code pairs (9,994 t). For 15 of them both parts are counted in the region given by the generation table. The other two are Gozdarstvo Grča (9,622 t), counted in JUGOVZHODNA SLOVENIJA: its address, the 2016 management table and its 2017 and 2018 reports all point there. In 2017 the municipal codes (20 01 38, 20 03 07 and part of 20 01 01) include waste that utilities had collected, so do not add generation and collection for that year. From 2018 the table covers only what generators reported, which falls short of the national figure: for non-municipal wood in 2023 it has 12,485 t, against 68,636 t from SURS.
 - **`coll_municipal_combined.csv`**: 2018 and 2019 are by the collector's town, later years by municipality of origin. Use `coll_municipal_collected_combined.csv` for origin in every year.
+- **`coll_municipal_collected_combined.csv`**: the rise from 143,212 t in 2019 to 213,799 t in 2020 is a change in coverage, not in waste. The 2018 and 2019 tables list about 65 companies, against almost 90 collectors in the main collection table; later years cover all of them. For a national or regional trend, add the two `waste_from_producers` columns of `coll_received_combined.csv` for the same waste codes: 204,974 t in 2019 and 206,193 t in 2020.
 
 ### Checking the CSVs against the source
 
