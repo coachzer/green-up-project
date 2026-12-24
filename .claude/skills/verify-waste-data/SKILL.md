@@ -17,6 +17,7 @@ description: Checks the combined waste CSVs cell by cell against the raw ARSO wo
 | `check_filters.R` | The real `filter_codes()` and `filter_df_by_codes()` on every pair of sample codes |
 | `check_collection.py` | `gnr_*` and `coll_*`, recomputed with exact fractions |
 | `check_treatment.py` | `trt_*`, plus the next-year storage link |
+| `checks.py` | Shared by both: scope, and no blank measures or wrong waste categories |
 | `negative_control.py` | Both checkers reject CSVs damaged on purpose |
 
 ## Read the result
@@ -36,8 +37,8 @@ These are decisions, not facts from the source. Change both sides together.
 
 - 2016 generation: a company's management row takes its generation row's region when the two tables disagree.
 - 2020 collection storage: only `Poročilo == "ODP-zbiranje"` rows count.
-- 2020 treatment management: a blank input code is in scope by output code.
-- Treatment storage from 2022: the code is that of the stored waste, not the treated input. End of year is the next calendar year's opening stock, 0 if that table lacks the series.
+- 2020 treatment management: a blank input code is in scope by output code, and its input name and category say "Not reported".
+- Treatment storage from 2022: the code is that of the stored waste, not the treated input. End of year is the next calendar year's opening stock, 0 if that table lacks the series. `next_year_start` is `NA` in 2021, because the stock was redefined in 2022.
 
 ## Not covered
 

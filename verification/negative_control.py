@@ -28,6 +28,21 @@ def drop_column(rows, column):
         del row[column]
 
 
+def zeros_to_na(rows, column):
+    for row in rows:
+        if row[column] == "0":
+            row[column] = "NA"
+
+
+def add_storage(rows, waste, stock):
+    """A 2022 series with no opening stock."""
+    rows.append(
+        rows[-1]
+        | {"year": "2022", "statistical_region": "GORENJSKA", "type_of_waste": waste, "waste_stored_start_year": "0"}
+        | {"waste_stored_end_year": stock, "next_year_start": stock}
+    )
+
+
 def swap(rows, a, b):
     for row in rows:
         row[a], row[b] = row[b], row[a]
@@ -50,7 +65,7 @@ DAMAGE = [
         "EU and RS swapped",
         lambda r: swap(r, "waste_sent_to_EU", "waste_delivered_to_operators_RS"),
     ),
-    ("treatment", "trt_storage_combined.csv", "opening stock +1 kg", lambda r: nudge(r, "next_year_start")),
+    ("treatment", "trt_storage_combined.csv", "next-year stock +1 kg", lambda r: nudge(r, "next_year_start")),
     (
         "treatment",
         "trt_municipal_waste_received_combined.csv",
@@ -63,6 +78,38 @@ DAMAGE = [
         "trt_management_combined.csv",
         "EU and RS swapped",
         lambda r: swap(r, "waste_sent_to_EU", "waste_delivered_to_operators_RS"),
+    ),
+    (
+        "treatment",
+        "trt_storage_combined.csv",
+        "made-up zero row added",
+        lambda r: add_storage(r, "Alien Waste (99 99 99)", "0"),
+    ),
+    (
+        "treatment",
+        "trt_storage_combined.csv",
+        "out-of-scope year-end stock added",
+        lambda r: add_storage(r, "Out of scope (10 03 16)", "340.047"),
+    ),
+    (
+        "treatment",
+        "trt_collected_combined.csv",
+        "zeros turned into NA",
+        lambda r: zeros_to_na(r, "untreated_waste_from_storage_start_year"),
+    ),
+    (
+        "collection",
+        "gnr_combined.csv",
+        "zeros turned into NA",
+        lambda r: zeros_to_na(r, "waste_sent_for_treatment_outside_EU"),
+    ),
+    ("treatment", "trt_treatment_combined.csv", "category changed", lambda r: r[0].update(waste_category="WRONG")),
+    ("collection", "gnr_combined.csv", "category changed", lambda r: r[0].update(waste_category="WRONG")),
+    (
+        "treatment",
+        "trt_treatment_combined.csv",
+        "column added",
+        lambda r: [row.update(bogus_tonnes="1") for row in r],
     ),
 ]
 
@@ -85,7 +132,7 @@ def caught(case):
     return ok, f"{'caught' if ok else 'MISSED'}  {name}: {label}"
 
 
-with ThreadPoolExecutor(3) as pool:
+with ThreadPoolExecutor(6) as pool:
     results = list(pool.map(caught, DAMAGE))
 print("\n".join(line for _, line in results))
 sys.exit(not all(ok for ok, _ in results))

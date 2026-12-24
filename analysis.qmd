@@ -2623,7 +2623,7 @@ combined_storage_data <- bind_rows(waste.storage.2016.data, waste.storage.2017.d
 
 # From 2022 Table 1 has only the 1 January stock, so the end of a year is the next year's opening
 # stock, matched on the calendar year. A series missing from the next year's table counts as 0. The latest year
-# stays NA. Table 4 has a 31 December stock too, but it also covers untreated waste.
+# stays NA, and so does next_year_start in 2021, because the 2022 stock is defined differently. Table 4 has a 31 December stock too, but it also covers untreated waste.
 storage_keys <- c("year", "statistical_region", "type_of_waste")
 last_storage_year <- max(combined_storage_data$year)
 
@@ -2634,7 +2634,7 @@ combined_storage_data <- combined_storage_data |>
   full_join(next_year_stock, by = storage_keys, relationship = "one-to-one") |>
   filter(year >= 2022 | !is.na(waste_stored_start_year)) |>
   mutate(
-    next_year_start = if_else(year < last_storage_year, coalesce(next_year_start, 0), NA_real_),
+    next_year_start = if_else(year < last_storage_year & year != 2021, coalesce(next_year_start, 0), NA_real_),
     waste_stored_start_year = coalesce(waste_stored_start_year, 0),
     waste_stored_end_year = if_else(year >= 2022, next_year_start, waste_stored_end_year)
   ) |>
@@ -2974,7 +2974,10 @@ management.all.data <- management.all.data |>
       year == 2020 & is.na(treatment_inlet_delivered_waste_code) &
         treatment_outlet_delivered_waste_code %in% codes ~ "output"
     ),
-    input_waste_name = if_else(scope_basis == "output", "Not reported (2020, by output code)", input_waste_name)
+    across(
+      c(input_waste_name, waste_category),
+      ~ if_else(scope_basis == "output", "Not reported (2020, by output code)", .x)
+    )
   ) |>
   filter(!is.na(scope_basis)) |>
   distinct()

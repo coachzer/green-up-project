@@ -15,6 +15,7 @@ from checks import (
     TOLERANCE,
     ZERO,
     amount,
+    blank_cells,
     clean,
     code_in_label,
     find_column,
@@ -24,12 +25,14 @@ from checks import (
     number,
     parse_args,
     read_csv,
+    wrong_category,
 )
 from workbooks import REPO, load
 
 BOOKS = {2016: "2016_recovery*", 2017: "2017_recovery*", 2018: "ODP_P*", 2019: "ODP_P*"}
 YEARS = range(2016, 2025)
 NOT_REPORTED = "Not reported (2020, by output code)"
+STOCK_REDEFINED = 2022  # Table 1 covers less from this year, so 2021 has no next-year stock
 OUTPUT = " (output)"  # marks a key that uses the output code because the input code is blank
 
 # measure: header of its column from 2020
@@ -65,6 +68,25 @@ MANAGEMENT_FULL = {
     "waste_sent_to_EU_member_states": "članice EU",
     "waste_sent_to_non_EU_countries": "izven EU",
     "waste_sent_to_no_further_management": "ni nadaljnjega",
+}
+
+CSV_LABELS = {
+    "year",
+    "statistical_region",
+    "name_of_municipality",
+    "waste_code",
+    "type_of_waste",
+    "waste_category",
+    "waste_category_1",
+    "treatment_process",
+    "treatment_operation",
+    "treatment_inlet_delivered_waste_code",
+    "treatment_outlet_delivered_waste_code",
+    "input_waste_name",
+    "output_waste_name",
+    "further_treatment_envisaged",
+    "scope_basis",
+    "next_year_start",  # compared by check_next_year_stock
 }
 
 
@@ -339,17 +361,19 @@ def floats(values):
 def compare(table, year, rows):
     """Print a summary line and return the issues as (table, year, kind, key, measure, raw, CSV)."""
     raw = table.raw(year)
+    next_raw = table.raw(year + 1) if table.name == "storage(start only)" and year < YEARS[-1] else {}
+    rows = [row for row in rows if row["year"] == str(year)]
     actual = defaultdict(list)
     for row in rows:
-        if row["year"] == str(year):
-            actual[(str(year), *table.key(row))].append([amount(row[m]) for m in table.measures])
+        actual[(str(year), *table.key(row))].append([amount(row[m]) for m in table.measures])
 
-    issues = []
+    issues = blank_cells(table.name, rows, table.measures)
     cells = outside = 0
     for key, copies in actual.items():
         if key not in raw:
-            # all zero: a storage series present only for its end-of-year stock
-            if any(map(any, copies)) or table.name != "storage(start only)":
+            # all zero is right for a storage series that first has stock in the next year's table
+            starts_next_year = key_in_scope(key) and any(next_raw.get((str(year + 1), *key[1:]), []))
+            if any(map(any, copies)) or not starts_next_year:
                 issues.append((table.name, year, "EXTRA", key, "", None, [floats(c) for c in copies]))
         else:
             if not key_in_scope(key):
@@ -407,14 +431,34 @@ def check_management_labels(data):
                     issues.append((file, row["year"], "LABELCODE", waste, label))
     for row in data["trt_management_combined.csv"]:
         blank = not not_na(row["treatment_inlet_delivered_waste_code"])
-        want = ("output", NOT_REPORTED) if blank and row["year"] == "2020" else ("input", row["input_waste_name"])
-        if (row.get("scope_basis"), row["input_waste_name"]) != want:
+        labels = row["input_waste_name"], row["waste_category"]
+        want = ("output", NOT_REPORTED, NOT_REPORTED) if blank and row["year"] == "2020" else ("input", *labels)
+        if (row.get("scope_basis"), *labels) != want:
             issues.append(("mgmt_combined", row["year"], "SCOPEBASIS", row.get("scope_basis"), row["input_waste_name"]))
     return sorted(set(issues), key=repr)
 
 
+def check_columns_and_categories(data):
+    """No unexpected columns, and every category is that of the code beside it."""
+    issues = []
+    for file, rows in data.items():
+        measures = {m for table in TABLES if table.file == file for m in table.measures}
+        issues += [("COLUMN", file, column) for column in sorted(set(rows[0]) - measures - CSV_LABELS)]
+        for row in rows:
+            if "waste_category_1" in row:
+                inlet = not_na(row["treatment_inlet_delivered_waste_code"])
+                if inlet or row["waste_category"] != NOT_REPORTED:
+                    issues += wrong_category(file, row, inlet)
+                issues += wrong_category(file, row, row["treatment_outlet_delivered_waste_code"], "waste_category_1")
+            elif "waste_category" in row:
+                issues += wrong_category(file, row, code_in_label(row["type_of_waste"]))
+    return issues
+
+
 def check_next_year_stock(rows):
-    """next_year_start is the next calendar year's raw opening stock, 0 when that table lacks the series."""
+    """next_year_start is the next calendar year's raw opening stock, 0 when that table lacks the series.
+    It is NA in the latest year and in the year before the stock was redefined.
+    """
     opening = {year: raw_storage(year) for year in YEARS}
     issues = []
     seen = set()
@@ -423,7 +467,8 @@ def check_next_year_stock(rows):
         key = storage_key(row)
         seen.add((year, *key))
         text = row["next_year_start"]
-        want = opening[year + 1].get((str(year + 1), *key), [ZERO])[0] if year < YEARS[-1] else None
+        comparable = year < YEARS[-1] and year + 1 != STOCK_REDEFINED
+        want = opening[year + 1].get((str(year + 1), *key), [ZERO])[0] if comparable else None
         if (want is None) != (not_na(text) is None) or (want is not None and abs(want - amount(text)) > TOLERANCE):
             issues.append(
                 ("storage", year, "NEXTSTART", key, "next_year_start", None if want is None else float(want), text)
@@ -454,6 +499,7 @@ def main():
             issues += compare(table, year, data[table.file])
 
     issues += check_management_labels(data)
+    issues += check_columns_and_categories(data)
     checked = {(table.file, str(year)) for table in TABLES for year in table.years}
     issues += [
         (file, year, "UNCHECKEDYEAR")

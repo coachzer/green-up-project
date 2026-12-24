@@ -29,6 +29,21 @@ CODES = {
     "20 01 38",
     "20 03 07",
 }
+CATEGORIES = {
+    "02": "Agricultural/Forestry Waste",
+    "03": "Wood/Paper Production Waste",
+    "07": "Organic Chemical Waste",
+    "08": "Surface Treatment Waste",
+    "09": "Photographic Industry Waste",
+    "10": "Thermal Process Waste",
+    "12": "Metal/Plastic Processing Waste",
+    "14": "Solvent/Refrigerant Waste",
+    "15": "Packaging Waste",
+    "16": "Miscellaneous Waste",
+    "17": "Construction/Demolition Waste",
+    "19": "Waste Treatment Residues",
+    "20": "Municipal Waste",
+}
 ODD = Counter()  # raw cells that could not be read as expected
 
 
@@ -77,6 +92,18 @@ def code_in_label(label):
     """The waste code that ends a type_of_waste label, or None."""
     match = re.search(r"\((\d\d \d\d \d\d\*?)\)$", label)
     return match and match[1]
+
+
+def blank_cells(name, rows, measures):
+    """An issue per year and measure with blank or NA cells, which amount() would read as 0."""
+    counts = Counter((row["year"], m) for row in rows for m in measures if not_na(row[m]) is None)
+    return [("BLANK", name, year, measure, count) for (year, measure), count in counts.items()]
+
+
+def wrong_category(name, row, code, column="waste_category"):
+    """An issue if the category is not that of the code's first two digits."""
+    want = CATEGORIES.get((code or "")[:2], "Other Waste")
+    return [] if row[column] == want else [("CATEGORY", name, row["year"], code, column, row[column])]
 
 
 def parse_args(description):

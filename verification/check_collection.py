@@ -13,6 +13,7 @@ from checks import (
     ODD,
     TOLERANCE,
     amount,
+    blank_cells,
     clean,
     code_in_label,
     find_column,
@@ -21,6 +22,7 @@ from checks import (
     number,
     parse_args,
     read_csv,
+    wrong_category,
 )
 from workbooks import load
 
@@ -291,6 +293,7 @@ def compare(table, expected, rows):
     present = {column for column in rows[0] if column not in CSV_LABELS}
     issues = [("COLUMN", table, column) for column in sorted(present ^ set(measures))]
     measures = [measure for measure in measures if measure in present]
+    issues += blank_cells(table, rows, measures)
     actual = {}
     copies = Counter()
     for row in rows:
@@ -298,6 +301,8 @@ def compare(table, expected, rows):
         code = row.get("waste_code") or label_code
         if label_code is None or label_code != code:
             issues.append(("LABEL", table, row["year"], code, row["type_of_waste"]))
+        if "waste_category" in row:
+            issues += wrong_category(table, row, code)
         key = (int(row["year"]), row.get("name_of_municipality") or row["statistical_region"], code)
         copies[key] += 1
         add(actual, key, {m: amount(row[m]) * 1000 for m in measures})
