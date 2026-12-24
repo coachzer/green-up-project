@@ -1,0 +1,49 @@
+---
+name: verify-waste-data
+description: Checks the combined waste CSVs cell by cell against the raw ARSO workbooks. Use after changing green-up-project.qmd, analysis.qmd or a raw workbook, when adding a year, or before numbers from this repo are used elsewhere.
+---
+
+# Verify the waste data
+
+**Property:** every measure in `Interface/Visualization/data/*_combined.csv` and `trt_management_22_23_24.csv` equals the value recomputed from the raw workbooks, within 1e-6 t. If it breaks, wrong tonnages reach the dashboard and any project that reuses them.
+
+## Run
+
+1. Render `green-up-project.qmd`, then `analysis.qmd`. The checks read the CSVs on disk, so stale ones give a stale answer.
+2. Run `verification/run.sh`. `--quick` skips the negative control.
+
+| Part | Checks |
+|---|---|
+| `check_filters.R` | The real `filter_codes()` and `filter_df_by_codes()` on every pair of sample codes |
+| `check_collection.py` | `gnr_*` and `coll_*`, recomputed with exact fractions |
+| `check_treatment.py` | `trt_*`, plus the next-year storage link |
+| `negative_control.py` | Both checkers reject CSVs damaged on purpose |
+
+## Read the result
+
+`PASS` means the differences are exactly those in `baseline_collection.txt` and `baseline_treatment.txt`. It does not mean there are none.
+
+- **`NEW`**: a difference that was not there before. `DIFF` is raw then CSV, in tonnes. Find the row in the raw workbook first. If raw agrees with the CSV, the checker is wrong; otherwise the pipeline is.
+- **`GONE`**: a known difference was fixed. Confirm that was the intent, then rerun that checker with `--write-baseline`.
+
+Never write a baseline to silence a `NEW` line you cannot explain.
+
+## Rules the checkers share with the pipeline
+
+These are decisions, not facts from the source. Change both sides together.
+
+- 2016 generation: a company's management row takes its generation row's region when the two tables disagree.
+- 2020 collection storage: only `Poročilo == "ODP-zbiranje"` rows count.
+- 2020 treatment management: a blank input code is in scope by output code.
+- Treatment storage from 2022: end of year is the next calendar year's opening stock, 0 if that table lacks the series.
+
+## Not covered
+
+- Whether ARSO's own figures are right.
+- The daily rates and plots in `analysis.qmd`, the dashboard's own sums, and the simulation.
+- The municipality-to-region map.
+- R code on future inputs. No verifier runs on R, so this is a full check of the current files, not a proof of the code.
+
+## Coverage record
+
+Covers `green-up-project.qmd` and `analysis.qmd` up to the `write_csv` of each combined CSV. Last confirmed at commit `26b489f`. If `git diff 26b489f -- '*.qmd'` is not empty, run the checks, then update this commit.
