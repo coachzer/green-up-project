@@ -22,6 +22,5 @@ library(plotly)
 library(sf)
 library(scales)
 library(shinydashboard)
-library(reshape2)
 library(RColorBrewer)
 library(dplyr)  # last so it wins by default
