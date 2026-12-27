@@ -100,6 +100,24 @@ PALETTES <- list(
     "Transferred (RS)"    = "#483e8c",
     "Sent to EU"          = "#DE8F05",
     "Sent Outside EU"     = "#C73E1D"
+  ),
+  material_groups = c(
+    "Pure Wood"                  = "#1f5c2e",
+    "Bulky Municipal (20 03 07)" = "#5c6773",
+    "Paper & Cardboard"          = "#1b76d2"
+  ),
+  eu_hierarchy = c(
+    "Material Recycling (R03*)"         = "#029E73",
+    "Energy Recovery (R01*)"            = "#DE8F05",
+    "Pre-treatment & Storage (R12/R13)" = "#56B4E9",
+    "Disposal (D*)"                     = "#C73E1D",
+    "Other / Unspecified"               = "#9CA3AF"
+  ),
+  inflow_groups = c(
+    "Own + Generators"            = "#0173B2",
+    "From Collectors"             = "#029E73",
+    "Imports (EU + Non-EU)"       = "#DE8F05",
+    "From Treatment (multi-step)" = "#483E8C"
   )
 )
 
@@ -119,6 +137,94 @@ fmt_pct <- function(part, total, digits = 1L) {
     return("0%")
   }
   paste0(formatC(100 * part / total, format = "f", digits = digits), "%")
+}
+
+classify_material_group <- function(x) {
+  lvls <- names(PALETTES$material_groups)
+  if (length(x) == 0L) {
+    return(factor(character(0), levels = lvls))
+  }
+  x_chr <- trimws(as.character(x))
+  ewc_in_parens <- "\\(([0-9]{2}\\s+[0-9]{2}\\s+[0-9]{2}\\*?)\\)"
+  bare_ewc <- "^[0-9]{2}\\s+[0-9]{2}\\s+[0-9]{2}\\*?$"
+
+  codes <- rep(NA_character_, length(x_chr))
+  has_val <- !is.na(x_chr) & nzchar(x_chr)
+  if (any(has_val)) {
+    vals <- x_chr[has_val]
+    m <- regexpr(ewc_in_parens, vals, perl = TRUE)
+    in_parens <- m > 0L
+    extracted <- rep(NA_character_, length(vals))
+    if (any(in_parens)) {
+      extracted[in_parens] <- sub(
+        paste0(".*", ewc_in_parens, ".*"),
+        "\\1",
+        vals[in_parens],
+        perl = TRUE
+      )
+    }
+    is_bare <- !in_parens & grepl(bare_ewc, vals, perl = TRUE)
+    if (any(is_bare)) {
+      extracted[is_bare] <- vals[is_bare]
+    }
+    valid <- !is.na(extracted)
+    extracted[valid] <- gsub("\\s+", " ", trimws(extracted[valid]))
+    codes[has_val] <- extracted
+  }
+
+  paper_codes <- c("03 03 08", "15 01 01", "19 12 01", "20 01 01")
+  wood_codes <- c(
+    "02 01 07", "03 01 01", "03 01 05", "03 01 99", "03 03 01",
+    "15 01 03", "17 02 01", "19 12 07", "20 01 37*", "20 01 38"
+  )
+
+  out <- rep(NA_character_, length(codes))
+  is_wood <- !is.na(codes) & (
+    codes %in% wood_codes |
+      (grepl("^03 01 [0-9]{2}\\*?$", codes, perl = TRUE) & codes != "03 01 04*")
+  )
+  out[is_wood] <- "Pure Wood"
+  out[!is.na(codes) & codes == "20 03 07"] <- "Bulky Municipal (20 03 07)"
+  out[!is.na(codes) & codes %in% paper_codes] <- "Paper & Cardboard"
+
+  factor(out, levels = lvls)
+}
+
+classify_eu_hierarchy <- function(op) {
+  lvls <- names(PALETTES$eu_hierarchy)
+  if (length(op) == 0L) {
+    return(factor(character(0), levels = lvls))
+  }
+  op_chr <- trimws(as.character(op))
+  out <- rep("Other / Unspecified", length(op_chr))
+  out[op_chr %in% c("R_03", "R_0302", "R_0303")] <- "Material Recycling (R03*)"
+  out[op_chr %in% c("R_01", "R_0101")] <- "Energy Recovery (R01*)"
+  out[op_chr %in% c("R_12", "R_13", "R_12, R_13")] <- "Pre-treatment & Storage (R12/R13)"
+  out[op_chr %in% c("D_01", "D_08,09", "D_09", "D_10", "D_09,13", "D_13", "D_00")] <- "Disposal (D*)"
+  factor(out, levels = lvls)
+}
+
+calc_cagr <- function(start_val, end_val, n_years) {
+  if (length(start_val) == 0L || length(end_val) == 0L || length(n_years) == 0L) {
+    return("—")
+  }
+  s <- suppressWarnings(as.numeric(start_val[[1L]]))
+  e <- suppressWarnings(as.numeric(end_val[[1L]]))
+  n <- suppressWarnings(as.numeric(n_years[[1L]]))
+  if (is.na(s) || is.na(e) || is.na(n) ||
+      !is.finite(s) || !is.finite(e) || !is.finite(n) ||
+      s <= 0 || e <= 0 || n <= 0) {
+    return("—")
+  }
+  rate <- ((e / s)^(1 / n) - 1) * 100
+  if (!is.finite(rate)) {
+    return("—")
+  }
+  rounded <- round(rate, 1)
+  if (rounded == 0) {
+    return("0.0%/yr")
+  }
+  paste0(if (rounded > 0) "+" else "", formatC(rounded, format = "f", digits = 1), "%/yr")
 }
 
 .truncate_prefix <- function(text, budget) {
@@ -732,6 +838,310 @@ plot_stacked_with_total <- function(
       hovermode = "x unified",
       xaxis = list(tickmode = "array", tickvals = years, ticktext = as.character(years)),
       yaxis = list(rangemode = "tozero")
+    )
+}
+
+plot_hierarchy_100pct <- function(
+  df,
+  x_col,
+  y_col,
+  group_col,
+  palette,
+  x_title = NULL,
+  filename = NULL
+) {
+  if (is.null(df) || nrow(df) == 0L) {
+    return(empty_plot())
+  }
+  d <- as.data.frame(df, stringsAsFactors = FALSE)
+  d$.x <- d[[x_col]]
+  d$.y <- as.numeric(d[[y_col]])
+  d$.g <- as.character(d[[group_col]])
+  d <- d[!is.na(d$.x) & !is.na(d$.g) & !is.na(d$.y) & is.finite(d$.y) & d$.y > 0, , drop = FALSE]
+  if (nrow(d) == 0L) {
+    return(empty_plot())
+  }
+
+  agg <- stats::aggregate(.y ~ .x + .g, data = d, FUN = function(z) sum(z, na.rm = TRUE))
+  x_totals <- stats::aggregate(.y ~ .x, data = agg, FUN = sum)
+  names(x_totals)[2L] <- ".total"
+  x_totals <- x_totals[x_totals$.total > 0, , drop = FALSE]
+  if (nrow(x_totals) == 0L) {
+    return(empty_plot())
+  }
+
+  agg <- merge(agg, x_totals, by = ".x", all = FALSE)
+  agg$.pct <- 100 * agg$.y / agg$.total
+  agg$.tons_lbl <- fmt_tons(agg$.y, 1, " t")
+
+  is_num_x <- is.numeric(agg$.x) || is.integer(agg$.x)
+  x_levels <- if (is.factor(df[[x_col]])) {
+    intersect(levels(df[[x_col]]), unique(as.character(agg$.x)))
+  } else if (is_num_x) {
+    sort(unique(agg$.x))
+  } else {
+    unique(agg$.x)
+  }
+
+  groups <- intersect(names(palette), unique(agg$.g))
+  groups <- c(groups, setdiff(unique(agg$.g), groups))
+
+  p <- plotly::plot_ly()
+  for (grp in groups) {
+    sub_d <- agg[agg$.g == grp, , drop = FALSE]
+    if (nrow(sub_d) == 0L) next
+    sub_d <- sub_d[order(match(sub_d$.x, x_levels)), , drop = FALSE]
+    col_val <- if (grp %in% names(palette)) unname(palette[[grp]]) else "#64748b"
+    p <- plotly::add_trace(
+      p,
+      data = sub_d,
+      x = ~.x,
+      y = ~.pct,
+      type = "bar",
+      name = grp,
+      customdata = I(sub_d$.tons_lbl),
+      marker = list(color = col_val, line = list(color = "#ffffff", width = 0.6)),
+      hovertemplate = paste0("<b>", grp, "</b><br>%{x}<br>%{y:.1f}% (%{customdata})<extra></extra>")
+    )
+  }
+
+  xaxis_extra <- if (is_num_x) {
+    list(tickmode = "array", tickvals = x_levels, ticktext = as.character(x_levels))
+  } else {
+    list(categoryorder = "array", categoryarray = x_levels)
+  }
+
+  apply_plot_theme(
+    p,
+    kind = "cartesian",
+    legend_position = "top",
+    x_title = x_title,
+    y_title = "Share (%)",
+    y_format = ",.0f",
+    filename = filename
+  ) |>
+    plotly::layout(
+      barmode = "stack",
+      hovermode = "x unified",
+      xaxis = xaxis_extra,
+      yaxis = list(range = c(0, 100), ticksuffix = "%")
+    )
+}
+
+plot_diverging_mass_change <- function(
+  df,
+  year_col = "year",
+  value_col = "mass_change",
+  type_col = "type_of_waste",
+  filename = NULL
+) {
+  if (is.null(df) || nrow(df) == 0L) {
+    return(empty_plot())
+  }
+  d <- as.data.frame(df, stringsAsFactors = FALSE)
+  d$.yr <- d[[year_col]]
+  d$.val <- as.numeric(d[[value_col]])
+  d$.type <- if (!is.null(type_col) && type_col %in% names(d)) {
+    as.character(d[[type_col]])
+  } else {
+    rep("Unspecified", nrow(d))
+  }
+  d$.type[is.na(d$.type) | !nzchar(d$.type)] <- "Unspecified"
+  d <- d[!is.na(d$.yr) & !is.na(d$.val) & is.finite(d$.val), , drop = FALSE]
+  if (nrow(d) == 0L) {
+    return(empty_plot())
+  }
+
+  years <- sort(unique(d$.yr))
+
+  build_detail <- function(sub_rows) {
+    if (nrow(sub_rows) == 0L) {
+      return("No entries")
+    }
+    by_type <- stats::aggregate(.val ~ .type, data = sub_rows, FUN = sum)
+    by_type <- by_type[order(abs(by_type$.val), decreasing = TRUE), , drop = FALSE]
+    top_k <- head(by_type, 3L)
+    paste0(
+      abbreviate_waste_label(top_k$.type, 42), ": ",
+      fmt_tons(top_k$.val, 1, " t"),
+      collapse = "<br>"
+    )
+  }
+
+  pos_sum <- numeric(length(years))
+  neg_sum <- numeric(length(years))
+  pos_hover <- character(length(years))
+  neg_hover <- character(length(years))
+
+  for (i in seq_along(years)) {
+    yr_rows <- d[d$.yr == years[i], , drop = FALSE]
+    pos_rows <- yr_rows[yr_rows$.val >= 0, , drop = FALSE]
+    neg_rows <- yr_rows[yr_rows$.val < 0, , drop = FALSE]
+
+    pos_sum[i] <- if (nrow(pos_rows) > 0L) sum(pos_rows$.val, na.rm = TRUE) else 0
+    neg_sum[i] <- if (nrow(neg_rows) > 0L) sum(neg_rows$.val, na.rm = TRUE) else 0
+
+    pos_hover[i] <- paste0(
+      "<b>Net mass loss (> 0)</b><br>Year: ", years[i],
+      "<br>Total: ", fmt_tons(pos_sum[i], 1, " t"),
+      "<br>", build_detail(pos_rows)
+    )
+    neg_hover[i] <- paste0(
+      "<b>Net mass gain (< 0)</b><br>Year: ", years[i],
+      "<br>Total: ", fmt_tons(neg_sum[i], 1, " t"),
+      "<br>", build_detail(neg_rows)
+    )
+  }
+
+  p <- plotly::plot_ly() |>
+    plotly::add_trace(
+      x = years,
+      y = pos_sum,
+      type = "bar",
+      name = "Net mass loss (> 0)",
+      marker = list(color = "#1b76d2", line = list(color = "#ffffff", width = 0.6)),
+      hovertext = pos_hover,
+      hoverinfo = "text"
+    ) |>
+    plotly::add_trace(
+      x = years,
+      y = neg_sum,
+      type = "bar",
+      name = "Net mass gain (< 0)",
+      marker = list(color = "#dc533d", line = list(color = "#ffffff", width = 0.6)),
+      hovertext = neg_hover,
+      hoverinfo = "text"
+    ) |>
+    apply_plot_theme(
+      kind = "cartesian",
+      legend_position = "top",
+      x_title = "Year",
+      y_title = "Mass Change (tons)",
+      filename = filename
+    ) |>
+    plotly::layout(
+      barmode = "relative",
+      hovermode = "x unified",
+      xaxis = list(tickmode = "array", tickvals = years, ticktext = as.character(years)),
+      yaxis = list(zeroline = TRUE, zerolinecolor = "#111827", zerolinewidth = 1.5)
+    )
+  p
+}
+
+plot_pareto_municipalities <- function(
+  df,
+  label_col,
+  value_col,
+  top_n = 25L,
+  x_title = "Municipality",
+  filename = NULL
+) {
+  if (is.null(df) || nrow(df) == 0L) {
+    return(empty_plot())
+  }
+  d <- as.data.frame(df, stringsAsFactors = FALSE)
+  d$.lbl <- as.character(d[[label_col]])
+  d$.val <- as.numeric(d[[value_col]])
+  d <- d[!is.na(d$.lbl) & nzchar(d$.lbl) & !is.na(d$.val) & is.finite(d$.val) & d$.val > 0, , drop = FALSE]
+  if (nrow(d) == 0L) {
+    return(empty_plot())
+  }
+
+  agg <- stats::aggregate(.val ~ .lbl, data = d, FUN = sum)
+  national_total <- sum(agg$.val, na.rm = TRUE)
+  if (!is.finite(national_total) || national_total <= 0) {
+    return(empty_plot())
+  }
+
+  agg <- agg[order(agg$.val, decreasing = TRUE), , drop = FALSE]
+  n_total <- nrow(agg)
+  agg$.share <- 100 * agg$.val / national_total
+  agg$.cum_pct <- cumsum(agg$.share)
+
+  top_k <- min(10L, n_total)
+  top_k_pct <- agg$.cum_pct[top_k]
+
+  n_show <- min(as.integer(top_n), n_total)
+  top_df <- agg[seq_len(n_show), , drop = FALSE]
+  top_df$.lbl_f <- factor(top_df$.lbl, levels = top_df$.lbl)
+  bar_colors <- ifelse(seq_len(n_show) <= 10L, "#1b76d2", "#94a3b8")
+
+  bar_hover <- paste0(
+    "<b>", top_df$.lbl, "</b><br>",
+    fmt_tons(top_df$.val, 1, " t"), " (",
+    formatC(top_df$.share, format = "f", digits = 1), "% of national)<br>",
+    "Cumulative: ", formatC(top_df$.cum_pct, format = "f", digits = 1), "%"
+  )
+  line_hover <- paste0(
+    "<b>", top_df$.lbl, "</b><br>Cumulative: ",
+    formatC(top_df$.cum_pct, format = "f", digits = 1), "% of national total"
+  )
+
+  annot_text <- paste0(
+    "Top ", top_k, " of ", n_total, " municipalities: ",
+    formatC(top_k_pct, format = "f", digits = 1), "% of total"
+  )
+
+  plotly::plot_ly(data = top_df) |>
+    plotly::add_trace(
+      x = ~.lbl_f,
+      y = ~.val,
+      type = "bar",
+      name = "Amount Collected (tons)",
+      marker = list(color = bar_colors),
+      hovertext = bar_hover,
+      hoverinfo = "text"
+    ) |>
+    plotly::add_trace(
+      x = ~.lbl_f,
+      y = ~.cum_pct,
+      type = "scatter",
+      mode = "lines+markers",
+      name = "Cumulative %",
+      yaxis = "y2",
+      line = list(color = "#111827", width = 2.5),
+      marker = list(color = "#111827", size = 5),
+      hovertext = line_hover,
+      hoverinfo = "text"
+    ) |>
+    apply_plot_theme(
+      kind = "cartesian",
+      legend_position = "top",
+      x_title = x_title,
+      y_title = "Amount Collected (tons)",
+      filename = filename
+    ) |>
+    plotly::layout(
+      hovermode = "x unified",
+      xaxis = list(tickangle = -40, automargin = TRUE),
+      yaxis = list(rangemode = "tozero"),
+      yaxis2 = list(
+        title = list(text = "Cumulative %", standoff = 10),
+        overlaying = "y",
+        side = "right",
+        range = c(0, 105),
+        ticksuffix = "%",
+        showgrid = FALSE,
+        zeroline = FALSE,
+        tickfont = list(size = 12, color = "#111827"),
+        titlefont = list(size = 13, color = "#111827")
+      ),
+      annotations = list(list(
+        x = 0.01,
+        y = 0.96,
+        xref = "paper",
+        yref = "paper",
+        xanchor = "left",
+        yanchor = "top",
+        text = annot_text,
+        showarrow = FALSE,
+        bgcolor = "rgba(255,255,255,0.92)",
+        bordercolor = "#cbd5e1",
+        borderwidth = 1,
+        borderpad = 5,
+        font = list(family = DASHBOARD_FONT, size = 11.5, color = "#111827")
+      )),
+      margin = list(r = 70)
     )
 }
 

@@ -629,6 +629,25 @@ total_waste_generated      <- sum(gnr_data$generated_in_the_year, na.rm = TRUE)
 total_waste_collected      <- sum(coll_received_data$total_waste_collected, na.rm = TRUE)
 total_waste_for_processing <- sum(trt_treatment_data$waste_for_processing, na.rm = TRUE)
 
+# Coverage-consistent growth rates (P5)
+.prod_by_yr <- coll_received_data |>
+  group_by(year) |>
+  summarise(v = sum(waste_from_producers_no_record + waste_from_producers_with_record, na.rm = TRUE), .groups = "drop") |>
+  arrange(year)
+cagr_producers_16_24 <- calc_cagr(.prod_by_yr$v[1L], .prod_by_yr$v[nrow(.prod_by_yr)], diff(range(.prod_by_yr$year)))
+
+.muni_20_24 <- coll_municipal_collected_data |>
+  filter(year >= 2020) |>
+  group_by(year) |>
+  summarise(v = sum(waste_by_municipality, na.rm = TRUE), .groups = "drop") |>
+  arrange(year)
+cagr_municipal_20_24 <- calc_cagr(.muni_20_24$v[1L], .muni_20_24$v[nrow(.muni_20_24)], diff(range(.muni_20_24$year)))
+
+hazardous_wood_gnr_total <- sum(
+  gnr_data$generated_in_the_year[grepl("20 01 37\\*", gnr_data$type_of_waste)],
+  na.rm = TRUE
+)
+
 combined_waste_data <- gnr_data |>
   select(year, statistical_region, type_of_waste, waste_category, value = generated_in_the_year) |>
   mutate(metric = "Generated") |>
@@ -640,214 +659,23 @@ combined_waste_data <- gnr_data |>
       select(year, statistical_region, type_of_waste, waste_category, value = waste_for_processing) |>
       mutate(metric = "For Processing")
   ) |>
-  filter(statistical_region != "NEOPREDELJENO")
+  filter(statistical_region != "NEOPREDELJENO") |>
+  mutate(material_group = classify_material_group(type_of_waste))
 
-p_combined <- combined_waste_data |>
-  group_by(year, metric) |>
-  summarise(total_value = sum(value, na.rm = TRUE), .groups = "drop") |>
-  mutate(metric = factor(metric, levels = c("Generated", "Collected", "For Processing"))) |>
-  plot_ly(
-    x = ~year,
-    y = ~total_value,
-    color = ~metric,
-    colors = PALETTES$metrics,
-    type = "scatter",
-    mode = "lines+markers",
-    hovertemplate = "<b>%{fullData.name}</b><br>Year: %{x}<br>%{y:,.1f} tons<extra></extra>"
-  ) |>
-  layout(hovermode = "x unified") |>
-  apply_plot_theme(
-    kind = "cartesian",
-    legend_position = "top",
-    x_title = "Year",
-    y_title = "Amount (tons)",
-    filename = "combined_overview"
-  ) |>
-  layout(yaxis = list(rangemode = "tozero"))
-
-sankey_data_category <- combined_waste_data |>
-  group_by(statistical_region, waste_category, metric) |>
-  summarise(total_value = sum(value, na.rm = TRUE), .groups = "drop") |>
-  filter(total_value > 0)
-
-regions <- unique(sankey_data_category$statistical_region)
-categories <- unique(sankey_data_category$waste_category)
-
-node_labels <- c(
-  regions,
-  categories,
-  paste(categories, "(Gen)"),
-  paste(categories, "(Coll)"),
-  paste(categories, "(Proc)")
-)
-
-source_idx <- integer(0)
-target_idx <- integer(0)
-flow_value <- numeric(0)
-
-n_regions <- length(regions)
-n_categories <- length(categories)
-
-layer_x <- c(
-  regions    = 0.0,
-  categories = 0.2,
-  generated  = 0.4,
-  collected  = 0.6,
-  processing = 0.8
-)
-
-region_y <- if (n_regions == 1L) 0.5 else seq(0.01, 0.99, length.out = n_regions)
-category_base_y <- if (n_categories == 1L) 0.5 else seq(0, 1, length.out = n_categories)
-
-x_coords <- c(
-  rep(layer_x["regions"], n_regions),
-  rep(layer_x["categories"], n_categories),
-  rep(layer_x["generated"], n_categories),
-  rep(layer_x["collected"], n_categories),
-  rep(layer_x["processing"], n_categories)
-)
-
-y_coords <- c(
-  region_y,
-  category_base_y,
-  category_base_y,
-  category_base_y,
-  category_base_y
-)
-
-# Region -> Category
-for (i in seq_len(n_regions)) {
-  reg <- regions[[i]]
-  for (j in seq_len(n_categories)) {
-    cat_name <- categories[[j]]
-    val <- sankey_data_category |>
-      filter(statistical_region == reg, waste_category == cat_name) |>
-      summarise(total = sum(total_value), .groups = "drop") |>
-      pull(total)
-    if (length(val) > 0L && val > 0) {
-      source_idx <- c(source_idx, i - 1L)
-      target_idx <- c(target_idx, n_regions + j - 1L)
-      flow_value <- c(flow_value, val)
-    }
-  }
-}
-
-# Category -> Generated, Generated -> Collected, Collected -> Processing
-for (j in seq_len(n_categories)) {
-  cat_name <- categories[[j]]
-  metric_total <- function(m) {
-    v <- sankey_data_category |>
-      filter(waste_category == cat_name, metric == m) |>
-      summarise(total = sum(total_value), .groups = "drop") |>
-      pull(total)
-    if (length(v) > 0L) v else 0
-  }
-  gen_val  <- metric_total("Generated")
-  coll_val <- metric_total("Collected")
-  proc_val <- metric_total("For Processing")
-
-  if (gen_val > 0) {
-    source_idx <- c(source_idx, n_regions + j - 1L)
-    target_idx <- c(target_idx, n_regions + n_categories + j - 1L)
-    flow_value <- c(flow_value, gen_val)
-  }
-  if (gen_val > 0 && coll_val > 0) {
-    source_idx <- c(source_idx, n_regions + n_categories + j - 1L)
-    target_idx <- c(target_idx, n_regions + 2L * n_categories + j - 1L)
-    flow_value <- c(flow_value, min(gen_val, coll_val))
-  }
-  if (coll_val > 0 && proc_val > 0) {
-    source_idx <- c(source_idx, n_regions + 2L * n_categories + j - 1L)
-    target_idx <- c(target_idx, n_regions + 3L * n_categories + j - 1L)
-    flow_value <- c(flow_value, min(coll_val, proc_val))
-  }
-}
-
-p_sankey_category <- plot_ly(
-  type = "sankey",
-  node = list(
-    label = node_labels,
-    x = x_coords,
-    y = y_coords,
-    color = c(
-      rep("#5C6773", n_regions),
-      unname(waste_category_colors[categories]),
-      rep(unname(PALETTES$metrics["Generated"]), n_categories),
-      rep(unname(PALETTES$metrics["Collected"]), n_categories),
-      rep(unname(PALETTES$metrics["For Processing"]), n_categories)
-    ),
-    pad = 5,
-    thickness = 12,
-    line = list(color = "#1f2937", width = 0.5),
-    textposition = "middle right",
-    hovertemplate = "%{label}<br>%{value:,.1f} tons<extra></extra>"
-  ),
-  link = list(
-    source = source_idx,
-    target = target_idx,
-    value = flow_value,
-    color = "rgba(100, 116, 139, 0.28)",
-    hovertemplate = "%{source.label} \u2192 %{target.label}<br>%{value:,.1f} tons<extra></extra>"
-  )
-) |>
-  apply_plot_theme(
-    kind = "sankey",
-    legend_position = "none",
-    filename = "sankey_category"
-  )
-
-p_region <- combined_waste_data |>
-  group_by(statistical_region, metric) |>
-  summarise(total_value = sum(value, na.rm = TRUE), .groups = "drop") |>
-  mutate(statistical_region = fct_reorder(statistical_region, total_value, .fun = sum, .desc = TRUE)) |>
-  plot_ly(
-    x = ~statistical_region,
-    y = ~total_value,
-    color = ~metric,
-    colors = PALETTES$metrics,
-    type = "bar",
-    orientation = "v",
-    hovertemplate = "<b>%{x}</b><br>%{fullData.name}: %{y:,.1f} tons<extra></extra>"
-  ) |>
-  layout(barmode = "stack") |>
-  apply_plot_theme(
-    kind = "cartesian",
-    legend_position = "top",
-    x_title = "Statistical Region",
-    y_title = "Amount (tons)",
-    filename = "overview_by_region"
-  )
-
-p_type <- combined_waste_data |>
-  group_by(type_of_waste, metric) |>
-  summarise(total_value = sum(value, na.rm = TRUE), .groups = "drop") |>
-  group_by(type_of_waste) |>
-  mutate(total_waste = sum(total_value)) |>
-  ungroup() |>
-  arrange(total_waste) |>
+trt_inflow_decomp_data <- trt_collected_data |>
   mutate(
-    waste_label = abbreviate_waste_label(type_of_waste),
-    waste_label = factor(waste_label, levels = unique(waste_label))
+    material_group = classify_material_group(type_of_waste),
+    `Own + Generators` = waste_received_own_waste + waste_received_from_generators,
+    `From Collectors` = waste_received_from_collectors,
+    `Imports (EU + Non-EU)` = waste_received_from_EU + waste_received_from_non_EU,
+    `From Treatment (multi-step)` = waste_received_from_treatment
   ) |>
-  plot_ly(
-    y = ~waste_label,
-    x = ~total_value,
-    color = ~metric,
-    colors = PALETTES$metrics,
-    customdata = ~type_of_waste,
-    hovertemplate = "<b>%{customdata}</b><br>%{fullData.name}: %{x:,.1f} tons<extra></extra>",
-    type = "bar",
-    orientation = "h"
-  ) |>
-  layout(barmode = "stack") |>
-  apply_plot_theme(
-    kind = "cartesian",
-    legend_position = "top",
-    x_title = "Amount (tons)",
-    y_title = "Type of Waste",
-    y_format = NULL,
-    x_format = ",.0f",
-    filename = "overview_by_type"
+  select(year, material_group, `Own + Generators`, `From Collectors`,
+         `Imports (EU + Non-EU)`, `From Treatment (multi-step)`) |>
+  pivot_longer(
+    cols = c(`Own + Generators`, `From Collectors`, `Imports (EU + Non-EU)`, `From Treatment (multi-step)`),
+    names_to = "inflow_source",
+    values_to = "amount"
   )
 
 # shinyServer ----
@@ -860,11 +688,47 @@ shinyServer(function(input, output, session) {
   })
 
   ## ------------ OVERVIEW ------------
+  overview_filtered <- reactive({
+    sel <- input$material_filter_overview
+    if (is.null(sel) || identical(sel, "all")) {
+      combined_waste_data
+    } else {
+      combined_waste_data |> filter(as.character(material_group) == sel)
+    }
+  })
+
+  overview_inflow_filtered <- reactive({
+    sel <- input$material_filter_overview
+    if (is.null(sel) || identical(sel, "all")) {
+      trt_inflow_decomp_data
+    } else {
+      trt_inflow_decomp_data |> filter(as.character(material_group) == sel)
+    }
+  })
+
+  overview_totals <- reactive({
+    sel <- input$material_filter_overview
+    if (is.null(sel) || identical(sel, "all")) {
+      list(
+        gen  = total_waste_generated,
+        coll = total_waste_collected,
+        proc = total_waste_for_processing,
+        sub  = "2016\u20132024 \u00b7 All materials"
+      )
+    } else {
+      g <- sum(gnr_data$generated_in_the_year[as.character(classify_material_group(gnr_data$type_of_waste)) == sel], na.rm = TRUE)
+      c_val <- sum(coll_received_data$total_waste_collected[as.character(classify_material_group(coll_received_data$type_of_waste)) == sel], na.rm = TRUE)
+      p_val <- sum(trt_treatment_data$waste_for_processing[as.character(classify_material_group(trt_treatment_data$type_of_waste)) == sel], na.rm = TRUE)
+      list(gen = g, coll = c_val, proc = p_val, sub = paste0("2016\u20132024 \u00b7 ", sel))
+    }
+  })
+
   output$totalWasteGeneration <- renderInfoBox({
+    tots <- overview_totals()
     metric_info_box(
       title = "Total Waste Generated",
-      value = fmt_tons(total_waste_generated, 0, " t"),
-      subtitle = "2016-2024",
+      value = fmt_tons(tots$gen, 0, " t"),
+      subtitle = tots$sub,
       icon_name = "industry",
       color = "blue",
       width = 4
@@ -872,10 +736,11 @@ shinyServer(function(input, output, session) {
   })
 
   output$totalWasteCollected <- renderInfoBox({
+    tots <- overview_totals()
     metric_info_box(
       title = "Total Waste Collected",
-      value = fmt_tons(total_waste_collected, 0, " t"),
-      subtitle = "2016-2024",
+      value = fmt_tons(tots$coll, 0, " t"),
+      subtitle = tots$sub,
       icon_name = "truck",
       color = "orange",
       width = 4
@@ -883,20 +748,142 @@ shinyServer(function(input, output, session) {
   })
 
   output$totalWasteForProcessing <- renderInfoBox({
+    tots <- overview_totals()
     metric_info_box(
       title = "Total Waste for Processing",
-      value = fmt_tons(total_waste_for_processing, 0, " t"),
-      subtitle = "2016-2024",
+      value = fmt_tons(tots$proc, 0, " t"),
+      subtitle = tots$sub,
       icon_name = "recycle",
       color = "green",
       width = 4
     )
   })
 
-  output$overviewPlot               <- renderPlotly(p_combined)
-  output$overviewPlotSankeyCategory <- renderPlotly(p_sankey_category)
-  output$overviewPlotRegion         <- renderPlotly(p_region)
-  output$overviewPlotType           <- renderPlotly(p_type)
+  output$overviewGrowthCallout <- renderUI({
+    tags$div(
+      class = "growth-strip",
+      tags$span(tags$strong("Producers 2016\u20132024: "), cagr_producers_16_24),
+      tags$span(class = "growth-sep", "\u00b7"),
+      tags$span(tags$strong("Municipal origin 2020\u20132024: "), cagr_municipal_20_24),
+      tags$span(class = "growth-sep", "\u00b7"),
+      tags$span(tags$strong("Hazardous wood (20 01 37*): "), fmt_tons(hazardous_wood_gnr_total, 1, " t"), " generated, 0 t collected or treated")
+    )
+  })
+
+  output$overviewPlot <- renderPlotly({
+    d <- overview_filtered()
+    if (nrow(d) == 0L) return(empty_plot())
+    d |>
+      group_by(year, metric) |>
+      summarise(total_value = sum(value, na.rm = TRUE), .groups = "drop") |>
+      mutate(metric = factor(metric, levels = c("Generated", "Collected", "For Processing"))) |>
+      plot_ly(
+        x = ~year,
+        y = ~total_value,
+        color = ~metric,
+        colors = PALETTES$metrics,
+        type = "scatter",
+        mode = "lines+markers",
+        hovertemplate = "<b>%{fullData.name}</b><br>Year: %{x}<br>%{y:,.1f} tons<extra></extra>"
+      ) |>
+      layout(hovermode = "x unified") |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "top",
+        x_title = "Year",
+        y_title = "Amount (tons)",
+        filename = "combined_overview"
+      ) |>
+      layout(yaxis = list(rangemode = "tozero"))
+  })
+
+  output$overviewInflowDecomp <- renderPlotly({
+    d <- overview_inflow_filtered() |>
+      group_by(year, inflow_source) |>
+      summarise(amount = sum(amount, na.rm = TRUE), .groups = "drop")
+    if (nrow(d) == 0L) return(empty_plot())
+    tot <- d |>
+      group_by(year) |>
+      summarise(amount = sum(amount, na.rm = TRUE), .groups = "drop")
+    plot_stacked_with_total(
+      df = d,
+      x_col = "year",
+      y_col = "amount",
+      part_col = "inflow_source",
+      palette = PALETTES$inflow_groups,
+      total_df = tot,
+      total_name = "Total Newly Received",
+      x_title = "Year",
+      y_title = "Amount Received (tons)",
+      filename = "overview_inflow_decomposition"
+    )
+  })
+
+  output$overviewPlotRegion <- renderPlotly({
+    d <- overview_filtered()
+    if (nrow(d) == 0L) return(empty_plot())
+    d |>
+      group_by(statistical_region, metric) |>
+      summarise(total_value = sum(value, na.rm = TRUE), .groups = "drop") |>
+      mutate(
+        statistical_region = fct_reorder(statistical_region, total_value, .fun = sum, .desc = TRUE),
+        metric = factor(metric, levels = c("Generated", "Collected", "For Processing"))
+      ) |>
+      plot_ly(
+        x = ~statistical_region,
+        y = ~total_value,
+        color = ~metric,
+        colors = PALETTES$metrics,
+        type = "bar",
+        orientation = "v",
+        hovertemplate = "<b>%{x}</b><br>%{fullData.name}: %{y:,.1f} tons<extra></extra>"
+      ) |>
+      layout(barmode = "stack") |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "top",
+        x_title = "Statistical Region",
+        y_title = "Amount (tons)",
+        filename = "overview_by_region"
+      )
+  })
+
+  output$overviewPlotType <- renderPlotly({
+    d <- overview_filtered()
+    if (nrow(d) == 0L) return(empty_plot())
+    d |>
+      group_by(type_of_waste, metric) |>
+      summarise(total_value = sum(value, na.rm = TRUE), .groups = "drop") |>
+      group_by(type_of_waste) |>
+      mutate(total_waste = sum(total_value)) |>
+      ungroup() |>
+      arrange(total_waste) |>
+      mutate(
+        waste_label = abbreviate_waste_label(type_of_waste),
+        waste_label = factor(waste_label, levels = unique(waste_label)),
+        metric = factor(metric, levels = c("Generated", "Collected", "For Processing"))
+      ) |>
+      plot_ly(
+        y = ~waste_label,
+        x = ~total_value,
+        color = ~metric,
+        colors = PALETTES$metrics,
+        customdata = ~type_of_waste,
+        hovertemplate = "<b>%{customdata}</b><br>%{fullData.name}: %{x:,.1f} tons<extra></extra>",
+        type = "bar",
+        orientation = "h"
+      ) |>
+      layout(barmode = "stack") |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "top",
+        x_title = "Amount (tons)",
+        y_title = "Type of Waste",
+        y_format = NULL,
+        x_format = ",.0f",
+        filename = "overview_by_type"
+      )
+  })
 
   ## ------------ GENERATION ------------
   output$totalWasteGenerated <- renderInfoBox({
@@ -1523,6 +1510,20 @@ shinyServer(function(input, output, session) {
     )
   })
 
+  output$municipalParetoPlot <- renderPlotly({
+    muni_20_24 <- df_long_collected |>
+      filter(year >= 2020) |>
+      group_by(name_of_municipality) |>
+      summarise(total_collected = sum(total_collected, na.rm = TRUE), .groups = "drop")
+    plot_pareto_municipalities(
+      df = muni_20_24,
+      label_col = "name_of_municipality",
+      value_col = "total_collected",
+      top_n = 25L,
+      filename = "coll_municipal_pareto"
+    )
+  })
+
   output$plot3 <- renderPlotly({
     plot_waste_map(
       data            = df_long_collected,
@@ -1865,18 +1866,17 @@ shinyServer(function(input, output, session) {
       data <- data |> filter(type_of_waste %in% input$waste_type_trt_treatment)
     }
 
-    data |>
-      group_by(year, type_of_waste, waste_category) |>
-      summarize(waste_for_processing = sum(waste_for_processing, na.rm = TRUE), .groups = "drop")
+    data
   })
 
   output$plot_waste_treatment <- renderPlotly({
-    d <- filtered_treatment_data()
-    if (is.null(d) || nrow(d) == 0L) {
+    raw_d <- filtered_treatment_data()
+    if (is.null(raw_d) || nrow(raw_d) == 0L) {
       return(empty_plot())
     }
-
-    d <- d |>
+    d <- raw_d |>
+      group_by(year, type_of_waste, waste_category) |>
+      summarize(waste_for_processing = sum(waste_for_processing, na.rm = TRUE), .groups = "drop") |>
       mutate(waste_label = abbreviate_waste_label(type_of_waste))
 
     top_n_val <- if (length(input$waste_type_trt_treatment) > 0L) {
@@ -1897,6 +1897,39 @@ shinyServer(function(input, output, session) {
       y_title = "Amount Entering Treatment (tons)",
       filename = "trt_waste_treatment_over_time_by_waste_type"
     )
+  })
+
+  output$treatmentHierarchyPlot <- renderPlotly({
+    raw_d <- filtered_treatment_data()
+    if (is.null(raw_d) || nrow(raw_d) == 0L) {
+      return(empty_plot())
+    }
+    d <- raw_d |>
+      mutate(
+        material_group = classify_material_group(type_of_waste),
+        eu_hierarchy   = classify_eu_hierarchy(treatment_process)
+      )
+    if (identical(input$hierarchy_view_mode, "year")) {
+      plot_hierarchy_100pct(
+        df = d,
+        x_col = "year",
+        y_col = "waste_for_processing",
+        group_col = "eu_hierarchy",
+        palette = PALETTES$eu_hierarchy,
+        x_title = "Year",
+        filename = "trt_eu_hierarchy_by_year"
+      )
+    } else {
+      plot_hierarchy_100pct(
+        df = d,
+        x_col = "material_group",
+        y_col = "waste_for_processing",
+        group_col = "eu_hierarchy",
+        palette = PALETTES$eu_hierarchy,
+        x_title = "Material Group",
+        filename = "trt_eu_hierarchy_by_material"
+      )
+    }
   })
 
   ### Municipal Waste Collected ----
@@ -2011,16 +2044,17 @@ shinyServer(function(input, output, session) {
     }
 
     df <- trt_input_treatment_data |>
-      filter(year >= yr[1L], year <= yr[2L], mass_change > 0)
+      filter(year >= yr[1L], year <= yr[2L])
 
     if (length(input$waste_type_filter) > 0L) {
       df <- df |> filter(type_of_waste %in% input$waste_type_filter)
     }
 
-    plot_top5_other_stacked(
+    plot_diverging_mass_change(
       df = df,
+      year_col = "year",
       value_col = "mass_change",
-      y_title = "Total Mass Change (tons)",
+      type_col = "type_of_waste",
       filename = "trt_input_treatment_by_year"
     )
   })
