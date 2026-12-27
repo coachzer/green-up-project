@@ -308,7 +308,12 @@ apply_plot_theme <- function(
 }
 
 empty_plot <- function(message = "No data matches the current filters.") {
-  p <- plotly::plot_ly() |>
+  p <- plotly::plot_ly(
+    x = numeric(0),
+    y = numeric(0),
+    type = "scatter",
+    mode = "markers"
+  ) |>
     plotly::add_annotations(
       text = message,
       x = 0.5,
@@ -572,15 +577,20 @@ plot_storage_dumbbell <- function(
   d <- d[order(d$.yr), , drop = FALSE]
   d$.delta <- d$.end - d$.start
   d$.delta_lbl <- ifelse(
-    d$.delta >= 0,
-    paste0("+", fmt_tons(d$.delta, 1, " t")),
-    fmt_tons(d$.delta, 1, " t")
+    is.na(d$.delta),
+    "End of year not reported",
+    ifelse(
+      d$.delta >= 0,
+      paste0("Net change: +", fmt_tons(d$.delta, 1, " t")),
+      paste0("Net change: ", fmt_tons(d$.delta, 1, " t"))
+    )
   )
 
   p <- plotly::plot_ly()
   # Connecting vertical segments per year show stock buildup or drawdown directly
   for (i in seq_len(nrow(d))) {
-    seg_col <- if (!is.na(d$.delta[i]) && d$.delta[i] >= 0) "rgba(220, 137, 105, 0.65)" else "rgba(27, 118, 210, 0.55)"
+    if (is.na(d$.start[i]) || is.na(d$.end[i])) next
+    seg_col <- if (d$.delta[i] >= 0) "rgba(220, 137, 105, 0.65)" else "rgba(27, 118, 210, 0.55)"
     p <- plotly::add_segments(
       p,
       x = d$.yr[i],
@@ -603,7 +613,7 @@ plot_storage_dumbbell <- function(
       name = "Start of Year",
       line = list(color = PALETTES$storage[["Start of Year"]], width = 2, dash = "dot"),
       marker = list(color = PALETTES$storage[["Start of Year"]], size = 9),
-      hovertext = paste0("<b>", d$.yr, " Start of Year</b><br>", fmt_tons(d$.start, 1, " tons"), "<br>Net change: ", d$.delta_lbl),
+      hovertext = paste0("<b>", d$.yr, " Start of Year</b><br>", fmt_tons(d$.start, 1, " tons"), "<br>", d$.delta_lbl),
       hoverinfo = "text"
     ) |>
     plotly::add_trace(
@@ -615,7 +625,7 @@ plot_storage_dumbbell <- function(
       name = "End of Year",
       line = list(color = PALETTES$storage[["End of Year"]], width = 2.4),
       marker = list(color = PALETTES$storage[["End of Year"]], size = 9),
-      hovertext = paste0("<b>", d$.yr, " End of Year</b><br>", fmt_tons(d$.end, 1, " tons"), "<br>Net change: ", d$.delta_lbl),
+      hovertext = paste0("<b>", d$.yr, " End of Year</b><br>", fmt_tons(d$.end, 1, " tons"), "<br>", d$.delta_lbl),
       hoverinfo = "text"
     ) |>
     apply_plot_theme(

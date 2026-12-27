@@ -264,6 +264,7 @@ ui <- dashboardPage(
           tags$ul(
             tags$li("All generation figures are in metric tons (2016-2024) from ARSO producer reports."),
             tags$li("A reporting break in 2017 affects municipal wood waste codes in generation records."),
+            tags$li("From 2018 onward, generator self-reports undercount non-municipal wood waste relative to SURS national totals (12,485 t vs. 68,636 t in 2023)."),
             tags$li("Unattributed-region rows (NEOPREDELJENO) dropped by the pipeline in 2018 and 2021 are excluded."),
             tags$li("Exports outside the EU total 0 tons across 2016-2024 and are folded into the Exports KPI subtitle.")
           )
@@ -293,7 +294,7 @@ ui <- dashboardPage(
                     sliderInput(
                       "year_selection_coll_storage",
                       label = NULL,
-                      min = 2016, max = 2024, value = c(2016, 2024),
+                      min = 2016, max = 2022, value = c(2016, 2022),
                       step = 1, sep = "", width = "100%"
                     )
                   ),
@@ -400,7 +401,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Waste received by region and source",
                   output_id = "selectedPlot2",
-                  subtitle = "Cumulative tons, 2016-2024 | Top region: Osrednjeslovenska",
+                  subtitle = "Cumulative tons, 2016-2024 | Filtered by region and source",
                   height = "540px",
                   width = 9
                 )
@@ -584,9 +585,9 @@ ui <- dashboardPage(
         methodology_drawer(
           tags$ul(
             tags$li("Collection records are in metric tons from ARSO (2016-2024). Municipal origin detail begins in 2018."),
-            tags$li("In 2018-2019 municipal quantities are attributed to the collector's town; from 2020 onward they reflect the municipality of origin."),
+            tags$li("In Municipality Trends (coll_municipal_combined.csv), 2018-2019 quantities reflect the collector's town and 2020+ reflect municipality of origin; the annual, map, and ranking views use origin-based coll_municipal_collected_combined.csv for all years."),
             tags$li("The 2019-to-2020 municipal jump (143,212 t to 213,799 t) reflects collector coverage expansion (~65 to ~90 reporting companies), not a real surge in waste."),
-            tags$li("Storage excludes the 2020 start-of-year value because ARSO's 2020 sheet omitted that column."),
+            tags$li("Collector storage covers 2016-2022 only (2023-2024 were not reported in comparable format); 1,308 generator paste-in rows from ARSO's 2020 sheet are dropped by the pipeline."),
             tags$li("Management totals sum the four outbound destinations and exclude warehouse stock.")
           )
         )
@@ -865,7 +866,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Mass change during treatment by year and waste type",
                   output_id = "inputTreatmentByYear",
-                  subtitle = "Tons (input minus output mass) | Top 5 waste types plus Other",
+                  subtitle = "Positive net mass loss only (tons, input minus output > 0) | Top 5 waste types plus Other",
                   height = "480px",
                   width = 9
                 )
@@ -984,7 +985,8 @@ ui <- dashboardPage(
         methodology_drawer(
           tags$ul(
             tags$li("Newly received totals exclude 1 January untreated opening stock for cross-year comparability."),
-            tags$li("Storage records shift from remaining untreated stock (2016-2021) to total opening and closing stock from 2022 onward."),
+            tags$li("Storage records cover all stored waste through 2021, then only waste produced by treatment in earlier years from 2022 onward (end-of-year imputed from next year's 1 January stock; 2024 end-of-year is not yet reported)."),
+            tags$li("Input Treatment plots positive net mass-change groups (mass_change > 0) only; negative 2023-2024 mass-change groups are excluded from the stacked bar."),
             tags$li("Operations exclude untreated or stored BO rows and unattributed-region rows."),
             tags$li("Management 2020 records use output-code scope where input codes were blank; 2022-2024 records filter by in-scope input codes before totalling.")
           )

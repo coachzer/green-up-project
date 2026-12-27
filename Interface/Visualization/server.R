@@ -564,13 +564,24 @@ trt_management_data <- read_csv("data/trt_management_combined.csv", show_col_typ
                      "waste_sent_to_EU", "waste_sent_to_non_EU"),
                    "trt_management_combined.csv")
 
+IN_SCOPE_EWC_CODES <- c(
+  "02 01 07", "03 01 01", "03 01 05", "03 01 99", "03 03 01", "03 03 08",
+  "15 01 01", "15 01 03", "17 02 01", "19 12 01", "19 12 07",
+  "20 01 01", "20 01 37*", "20 01 38", "20 03 07"
+)
+
+is_in_scope_code <- function(code) {
+  !is.na(code) & (code %in% IN_SCOPE_EWC_CODES | (startsWith(code, "03 01 ") & !startsWith(code, "03 01 04")))
+}
+
 trt_management_22_23_24 <- read_csv("data/trt_management_22_23_24.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "input_waste_name",
-                     "treatment_operation", "further_treatment_envisaged",
+  validate_columns(c("year", "statistical_region", "treatment_inlet_delivered_waste_code",
+                     "input_waste_name", "treatment_operation", "further_treatment_envisaged",
                      "waste_sent_to_self_storage_end_year", "waste_sent_to_collector_SI",
                      "waste_sent_to_treatment_operator", "waste_sent_to_EU_member_states",
                      "waste_sent_to_non_EU_countries", "waste_sent_to_no_further_management"),
-                   "trt_management_22_23_24.csv")
+                   "trt_management_22_23_24.csv") |>
+  filter(is_in_scope_code(treatment_inlet_delivered_waste_code))
 
 # Static startup summaries (treatment received)
 yearly_detailed <- trt_collected_data |>

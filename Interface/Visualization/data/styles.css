@@ -429,6 +429,7 @@ table th {
   .info-boxes-row {
     display: flex;
     align-items: stretch;
+    margin-bottom: 18px;
   }
   .info-boxes-row::before,
   .info-boxes-row::after {
@@ -444,7 +445,7 @@ table th {
   .info-boxes-row .info-box {
     width: 100%;
     height: 100%;
-    margin-bottom: 18px;
+    margin-bottom: 0;
   }
 }
 
