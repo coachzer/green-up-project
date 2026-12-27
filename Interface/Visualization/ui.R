@@ -73,7 +73,7 @@ ui <- dashboardPage(
           plot_box(
             title = "Annual volumes across pipeline stages",
             output_id = "overviewPlot",
-            subtitle = "2016\u20132024 \u00b7 Metric tons \u00b7 Source: ARSO",
+            subtitle = "Source: ARSO (2016\u20132024)",
             height = "440px"
           )
         ),
@@ -81,7 +81,7 @@ ui <- dashboardPage(
           plot_box(
             title = "Where treatment waste comes from",
             output_id = "overviewInflowDecomp",
-            subtitle = "2016\u20132024 \u00b7 Newly received tons \u00b7 99.8% of imports are Paper & Cardboard",
+            subtitle = "99.8% of imports are Paper & Cardboard",
             height = "460px"
           )
         ),
@@ -89,7 +89,7 @@ ui <- dashboardPage(
           plot_box(
             title = "Regional volumes by pipeline stage",
             output_id = "overviewPlotRegion",
-            subtitle = "2016\u20132024 \u00b7 Cumulative tons, sorted by combined volume",
+            subtitle = "Cumulative 2016\u20132024, sorted by combined volume",
             height = "480px"
           )
         ),
@@ -97,7 +97,7 @@ ui <- dashboardPage(
           plot_box(
             title = "Volumes by waste type and pipeline stage",
             output_id = "overviewPlotType",
-            subtitle = "2016\u20132024 \u00b7 Cumulative tons \u00b7 Hover bars for full EWC names",
+            subtitle = "Cumulative 2016\u20132024",
             height = "540px"
           )
         ),
@@ -135,7 +135,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Generated vs. transferred wood waste",
                   output_id = "combinedWastePlot",
-                  subtitle = "2016\u20132024 \u00b7 Metric tons \u00b7 Facility storage is shown in the Storage tab",
+                  subtitle = "Facility storage is shown in the Storage tab",
                   height = "440px"
                 )
               ),
@@ -159,7 +159,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Wood waste generation by category",
                   output_id = "wasteCategoryPlot",
-                  subtitle = "2016\u20132024 \u00b7 Metric tons",
+                  subtitle = "Cumulative 2016\u20132024",
                   height = "460px",
                   width = 9
                 )
@@ -177,14 +177,13 @@ ui <- dashboardPage(
                       label = NULL,
                       choices = c("Statistical Region" = "region", "Waste Type" = "type"),
                       selected = "region"
-                    ),
-                    hint = "Top 5 series are highlighted; remaining series stay muted and hoverable."
+                    )
                   )
                 ),
                 plot_box(
                   title = "Generation trends by region or waste type",
                   output_id = "generationBreakdownPlot",
-                  subtitle = "2016\u20132024 \u00b7 Top 5 series highlighted, remaining muted",
+                  subtitle = "Top 5 series highlighted; remaining muted and hoverable",
                   height = "460px",
                   width = 9
                 )
@@ -219,7 +218,6 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Wood waste transferred for treatment in Slovenia",
                   output_id = "transferredExplorerPlot",
-                  subtitle = "Tons, 2016-2024",
                   height = "480px",
                   width = 9
                 )
@@ -235,13 +233,13 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Producer storage: start vs. end of year",
                   output_id = "wasteStorage",
-                  subtitle = "2016\u20132024 \u00b7 Vertical segments show annual stock buildup or drawdown",
+                  subtitle = "Vertical segments show annual buildup or drawdown",
                   height = "440px"
                 )
               ),
               fluidRow(
                 filter_box(
-                  title = "Storage Breakdown",
+                  title = "View",
                   width = 3,
                   collapsible = FALSE,
                   filter_group(
@@ -272,7 +270,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Stored wood waste breakdown",
                   output_id = "storageBreakdownPlot",
-                  subtitle = "2016\u20132024 \u00b7 Top 5 series highlighted for region and waste type views",
+                  subtitle = "Top 5 series highlighted for region and waste type views",
                   height = "480px",
                   width = 9
                 )
@@ -326,8 +324,7 @@ ui <- dashboardPage(
                       label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
                       options = list(placeholder = "All waste types", plugins = list("remove_button")),
                       width = "100%"
-                    ),
-                    hint = "Leave empty to include all waste types."
+                    )
                   ),
                   filter_group(
                     "map-marker-alt",
@@ -366,7 +363,6 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Annual wood waste received by source",
                   output_id = "totalWasteReceivedByYear",
-                  subtitle = "2016\u20132024 \u00b7 Metric tons by source with annual total",
                   height = "460px"
                 )
               ),
@@ -421,7 +417,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Waste received by region and source",
                   output_id = "selectedPlot2",
-                  subtitle = "2016\u20132024 \u00b7 Cumulative tons",
+                  subtitle = "Cumulative 2016\u20132024",
                   height = "540px",
                   width = 9
                 )
@@ -437,7 +433,6 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Total municipal wood waste collected by year",
                   output_id = "plot1",
-                  subtitle = "2018\u20132024 \u00b7 Dashed line marks 2020 collector coverage expansion",
                   height = "420px"
                 )
               ),
@@ -469,7 +464,6 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Waste collected by municipality",
                   output_id = "municipalComparison",
-                  subtitle = "2018\u20132024 \u00b7 Metric tons",
                   height = "480px",
                   width = 9
                 )
@@ -493,7 +487,6 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Top municipalities by collected waste",
                   output_id = "plot2",
-                  subtitle = "Metric tons and share of selected year",
                   height = "460px",
                   width = 9
                 )
@@ -502,7 +495,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Municipal waste concentration (Pareto)",
                   output_id = "municipalParetoPlot",
-                  subtitle = "2020\u20132024 \u00b7 Top 25 municipalities and cumulative share of national total",
+                  subtitle = "2020\u20132024 \u00b7 Top 25 municipalities and cumulative national share",
                   height = "460px"
                 )
               ),
@@ -510,7 +503,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Average yearly municipal waste collected",
                   output_id = "plot3",
-                  subtitle = "2018\u20132024 \u00b7 Tons per year \u00b7 Shaded municipalities have recorded wood or paper waste",
+                  subtitle = "2018\u20132024 \u00b7 Shaded municipalities have recorded wood or paper waste",
                   height = "520px"
                 )
               ),
@@ -518,7 +511,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Waste types collected by year",
                   output_id = "plot4",
-                  subtitle = "2018\u20132024 \u00b7 Top 5 waste types plus Other",
+                  subtitle = "Top 5 waste types plus Other",
                   height = "460px"
                 )
               ),
@@ -526,7 +519,6 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Collection intensity by region and year",
                   output_id = "plot5",
-                  subtitle = "2018\u20132024 \u00b7 Darker cells indicate higher collection volume",
                   height = "500px"
                 )
               )
@@ -541,7 +533,6 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Annual waste management by destination",
                   output_id = "totalWasteTrend",
-                  subtitle = "2016\u20132024 \u00b7 Metric tons by destination with annual total",
                   height = "460px"
                 )
               ),
@@ -549,7 +540,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Waste managed by statistical region",
                   output_id = "wasteByRegion",
-                  subtitle = "2016\u20132024 \u00b7 Cumulative tons and regional share",
+                  subtitle = "Cumulative 2016\u20132024",
                   height = "440px"
                 )
               ),
@@ -557,7 +548,6 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Waste managed by waste type",
                   output_id = "wasteByTypeAndYear",
-                  subtitle = "Metric tons and share of selected period",
                   height = "500px",
                   extra_top = tags$div(
                     class = "filter-inline-bar",
@@ -602,7 +592,6 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Destination trends for selected region and waste type",
                   output_id = "detailedPlot",
-                  subtitle = "Metric tons per year",
                   height = "460px",
                   width = 9
                 )
@@ -672,7 +661,6 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Treatment facility storage: start vs. end of year",
                   output_id = "storageTrendsStartEnd",
-                  subtitle = "Metric tons \u00b7 Dashed line marks the 2022 reporting definition break",
                   height = "480px",
                   width = 9
                 )
@@ -688,7 +676,6 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Annual newly received waste by source",
                   output_id = "plot_yearly",
-                  subtitle = "2016\u20132024 \u00b7 New receipts with solid total line and dashed opening stock (excluded from total)",
                   height = "480px"
                 )
               ),
@@ -696,7 +683,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Newly received waste by statistical region",
                   output_id = "regionalPlot",
-                  subtitle = "2016\u20132024 \u00b7 Cumulative tons and share of national total",
+                  subtitle = "Cumulative 2016\u20132024",
                   height = "460px"
                 )
               ),
@@ -704,7 +691,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Newly received waste by waste type",
                   output_id = "plot_waste_type",
-                  subtitle = "2016\u20132024 \u00b7 Cumulative tons and share of national total",
+                  subtitle = "Cumulative 2016\u20132024",
                   height = "520px"
                 )
               )
@@ -791,7 +778,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Waste entering treatment over time by waste type",
                   output_id = "plot_waste_treatment",
-                  subtitle = "Metric tons \u00b7 Top 5 types highlighted when unfiltered",
+                  subtitle = "Top 5 types highlighted when unfiltered",
                   height = "480px"
                 )
               ),
@@ -824,7 +811,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Municipal waste collected for treatment by region",
                   output_id = "regionPlot",
-                  subtitle = "2018\u20132021 \u00b7 Cumulative tons and regional share",
+                  subtitle = "Cumulative 2018\u20132021",
                   height = "440px"
                 )
               ),
@@ -832,7 +819,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Municipal waste collected for treatment by waste type",
                   output_id = "wasteTypePlot",
-                  subtitle = "2018\u20132021 \u00b7 Cumulative tons and share of total",
+                  subtitle = "Cumulative 2018\u20132021",
                   height = "500px"
                 )
               ),
@@ -840,7 +827,7 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Average yearly municipal waste collected for treatment",
                   output_id = "wasteMap",
-                  subtitle = "2018\u20132021 \u00b7 Tons per year \u00b7 Shaded municipalities have recorded treatment collection",
+                  subtitle = "2018\u20132021 \u00b7 Shaded municipalities have recorded treatment collection",
                   height = "520px"
                 )
               ),
@@ -871,7 +858,6 @@ ui <- dashboardPage(
                 plot_box(
                   title = "Municipal waste collected for treatment over time",
                   output_id = "trendPlot",
-                  subtitle = "Tons | Filtered by top municipalities and year range",
                   height = "480px",
                   width = 9
                 )
@@ -905,8 +891,7 @@ ui <- dashboardPage(
                       label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
                       options = list(placeholder = "All waste types", plugins = list("remove_button")),
                       width = "100%"
-                    ),
-                    hint = "Leave empty to include all waste types."
+                    )
                   )
                 ),
                 plot_box(
@@ -1003,7 +988,6 @@ ui <- dashboardPage(
                   plot_box(
                     title = "Waste management flow (Sankey diagram)",
                     output_id = "sankeyManagement",
-                    subtitle = "Metric tons \u00b7 Hover nodes and links for exact flow quantities",
                     height = "540px",
                     width = 12,
                     class = "sankey-desktop-box",

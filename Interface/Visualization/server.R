@@ -710,16 +710,25 @@ shinyServer(function(input, output, session) {
     sel <- input$material_filter_overview
     if (is.null(sel) || identical(sel, "all")) {
       list(
-        gen  = total_waste_generated,
-        coll = total_waste_collected,
-        proc = total_waste_for_processing,
-        sub  = "2016\u20132024 \u00b7 All materials"
+        gen      = total_waste_generated,
+        coll     = total_waste_collected,
+        proc     = total_waste_for_processing,
+        sub_gen  = "2016\u20132024",
+        sub_coll = "2016\u20132024",
+        sub_proc = "2016\u20132024"
       )
     } else {
       g <- sum(gnr_data$generated_in_the_year[as.character(classify_material_group(gnr_data$type_of_waste)) == sel], na.rm = TRUE)
       c_val <- sum(coll_received_data$total_waste_collected[as.character(classify_material_group(coll_received_data$type_of_waste)) == sel], na.rm = TRUE)
       p_val <- sum(trt_treatment_data$waste_for_processing[as.character(classify_material_group(trt_treatment_data$type_of_waste)) == sel], na.rm = TRUE)
-      list(gen = g, coll = c_val, proc = p_val, sub = paste0("2016\u20132024 \u00b7 ", sel))
+      list(
+        gen      = g,
+        coll     = c_val,
+        proc     = p_val,
+        sub_gen  = paste0(fmt_pct(g, total_waste_generated), " of all generated"),
+        sub_coll = paste0(fmt_pct(c_val, total_waste_collected), " of all collected"),
+        sub_proc = paste0(fmt_pct(p_val, total_waste_for_processing), " of all processed")
+      )
     }
   })
 
@@ -728,7 +737,7 @@ shinyServer(function(input, output, session) {
     metric_info_box(
       title = "Total Waste Generated",
       value = fmt_tons(tots$gen, 0, " t"),
-      subtitle = tots$sub,
+      subtitle = tots$sub_gen,
       icon_name = "industry",
       color = "blue",
       width = 4
@@ -740,7 +749,7 @@ shinyServer(function(input, output, session) {
     metric_info_box(
       title = "Total Waste Collected",
       value = fmt_tons(tots$coll, 0, " t"),
-      subtitle = tots$sub,
+      subtitle = tots$sub_coll,
       icon_name = "truck",
       color = "orange",
       width = 4
@@ -752,7 +761,7 @@ shinyServer(function(input, output, session) {
     metric_info_box(
       title = "Total Waste for Processing",
       value = fmt_tons(tots$proc, 0, " t"),
-      subtitle = tots$sub,
+      subtitle = tots$sub_proc,
       icon_name = "recycle",
       color = "green",
       width = 4
