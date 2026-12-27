@@ -1,1355 +1,1027 @@
-shinyUI(
-  dashboardPage(
-  dashboardHeader(title = "Wood Waste Management"),
-  # Dashboard Sidebar -----
-  dashboardSidebar(sidebarMenu(
-    id = "tabs",
-    # Main tabs -----
-    ## Analysis -----
-    menuItem(
-      "Analysis",
-      id = "analysisID",
-      tabName = "analysis",
-      expandedName = "ANALYSIS",
-      icon = icon("chart-simple"),
-      startExpanded = TRUE,
-      ### Sub-items -----
-      #### Overview -----
-      menuSubItem(
-        HTML("&nbsp;&nbsp;Overview"),
-        tabName = "overview",
-        icon = icon("eye")
-      ),
-      #### Generation -----
-      menuSubItem(
-        HTML("&nbsp;&nbsp;Generation"),
-        tabName = "generation",
-        icon = icon("trash-arrow-up")
-      ),
-      #### Collection -----
-      menuSubItem(
-        HTML("&nbsp;&nbsp;Collection"),
-        tabName = "collection",
-        icon = icon("truck-arrow-right")
-      ),
-      #### Treatment -----
-      menuSubItem(
-        HTML("&nbsp;&nbsp;Treatment"),
-        tabName = "treatment",
-        icon = icon("hand-holding-heart")
+ui <- dashboardPage(
+  dashboardHeader(
+    title = "Wood Waste Management",
+    titleWidth = 250
+  ),
+  dashboardSidebar(
+    width = 250,
+    sidebarMenu(
+      id = "sidebar",
+      menuItem(
+        "Analysis",
+        id = "analysisID",
+        tabName = "analysis",
+        icon = icon("chart-simple"),
+        startExpanded = TRUE,
+        expandedName = "ANALYSIS",
+        menuSubItem("Overview",   tabName = "overview",   icon = icon("eye")),
+        menuSubItem("Generation", tabName = "generation", icon = icon("trash-arrow-up")),
+        menuSubItem("Collection", tabName = "collection", icon = icon("truck-arrow-right")),
+        menuSubItem("Treatment",  tabName = "treatment",  icon = icon("hand-holding-heart"))
       )
     )
-  )),
-  # # Dashboard Body -----
+  ),
   dashboardBody(
-    includeCSS("data/styles.css"),
+    tags$head(
+      includeCSS("data/styles.css")
+    ),
     tabItems(
-      # Analysis -----
+      # Intentional fallback landing tab when the parent Analysis group is clicked
       tabItem(
         tabName = "hiddenAnalysis",
         h1("Analysis of Wood Waste Management")
       ),
-      # Overview ----
+
+      # =====================================================================
+      # 1. OVERVIEW
+      # =====================================================================
       tabItem(
         tabName = "overview",
-        h1("Overview of Wood Waste Management in Slovenia"),
-        # Info Boxes ----
+        h1("Wood Waste Management in Slovenia"),
+        tags$div(
+          class = "filter-inline-bar material-toggle-bar",
+          fluidRow(
+            column(
+              12,
+              filter_group(
+                "filter",
+                "Material scope",
+                radioButtons(
+                  "material_filter_overview",
+                  label = NULL,
+                  choices = c(
+                    "All Materials (Wood + Paper)" = "all",
+                    "Pure Wood"                    = "Pure Wood",
+                    "Bulky Municipal (20 03 07)"   = "Bulky Municipal (20 03 07)",
+                    "Paper & Cardboard"            = "Paper & Cardboard"
+                  ),
+                  selected = "all",
+                  inline = TRUE
+                )
+              )
+            )
+          )
+        ),
         fluidRow(
           class = "info-boxes-row",
-          infoBoxOutput("totalWasteGeneration"),
-          infoBoxOutput("totalWasteCollected"),
-          infoBoxOutput("totalWasteForProcessing")
+          infoBoxOutput("totalWasteGeneration", width = 4),
+          infoBoxOutput("totalWasteCollected", width = 4),
+          infoBoxOutput("totalWasteForProcessing", width = 4)
         ),
-        # Combined plot of generation, collection and treatment ----
+        uiOutput("overviewGrowthCallout"),
         fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Combined Waste Management Metrics",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("overviewPlot", height = "600px")
+          plot_box(
+            title = "Annual volumes across pipeline stages",
+            output_id = "overviewPlot",
+            subtitle = "Source: ARSO (2016\u20132024)",
+            height = "440px"
           )
         ),
         fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Waste Flow Overview by Category",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("overviewPlotSankeyCategory", height = "600px")
+          plot_box(
+            title = "Where treatment waste comes from",
+            output_id = "overviewInflowDecomp",
+            subtitle = "99.8% of imports are Paper & Cardboard",
+            height = "460px"
           )
         ),
         fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Comparison based on the Statistical Region",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("overviewPlotRegion", height = "600px")
+          plot_box(
+            title = "Regional volumes by pipeline stage",
+            output_id = "overviewPlotRegion",
+            subtitle = "Cumulative 2016\u20132024, sorted by combined volume",
+            height = "480px"
           )
         ),
         fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Comparison based on the Type of Waste",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("overviewPlotType", height = "600px")
+          plot_box(
+            title = "Volumes by waste type and pipeline stage",
+            output_id = "overviewPlotType",
+            subtitle = "Cumulative 2016\u20132024",
+            height = "540px"
+          )
+        ),
+        methodology_drawer(
+          tags$ul(
+            tags$li("All quantities are in metric tons from ARSO annual waste records (2016-2024)."),
+            tags$li("Processing totals exceed generation and collection because treatment operators receive waste from multiple upstream sources, imports, and secondary sorting streams."),
+            tags$li("Unattributed-region rows (NEOPREDELJENO) dropped by the data pipeline are excluded (Generation 2018/2021, Treatment 2016)."),
+            tags$li("Treatment volumes exclude untreated or temporarily stored BO rows.")
           )
         )
       ),
-      # Generation ----
+
+      # =====================================================================
+      # 2. GENERATION
+      # =====================================================================
       tabItem(
         tabName = "generation",
         h1("Generation of Wood Waste"),
-        # Info Boxes ----
         fluidRow(
-           class = "info-boxes-row",
-           infoBoxOutput("totalWasteGenerated"),
-           infoBoxOutput("totalTreatedByProducer"),
-           infoBoxOutput("totalTransferredRS")
+          class = "info-boxes-row",
+          infoBoxOutput("totalWasteGenerated", width = 3),
+          infoBoxOutput("totalTransferredRS", width = 3),
+          infoBoxOutput("totalTreatedByProducer", width = 3),
+          infoBoxOutput("totalSentEU", width = 3)
         ),
-        fluidRow(
-          class = "info-boxes-row-center",
-          infoBoxOutput("totalSentEU"),
-          infoBoxOutput("totalSentOutsideEU")
-        ),
-        # Plots ----
-        fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Combined Waste Management Metrics",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("combinedWastePlot")
-          )
-        ),
-        fluidRow(
-          box(
-            width = 3,
-            solidHeader = TRUE, status = "primary",
-            title = "Waste Category Plot Selection",
-            # inner container styling
-            tags$div(
-              style = "background-color: #f8f9fa; padding: 20px; border-radius: 10px;
-           margin: 10px 0;",
-              
-              # Plot selection
-              tags$div(
-                style = "margin-bottom: 25px;",
-                tags$label(
-                  tags$span(icon("chart-area", style = "margin-right: 8px;"),
-                            style = "color: #3498db;"),
-                  "Choose a Plot:",
-                  style = "font-weight: bold; color: #2c3e50;
-               display: block; margin-bottom: 10px; font-size: 14px;"
+        tabsetPanel(
+          id = "generation_tabs",
+
+          tabPanel(
+            "Overview & Generation",
+            div(
+              class = "tab-pane-spaced",
+              fluidRow(
+                plot_box(
+                  title = "Generated vs. transferred wood waste",
+                  output_id = "combinedWastePlot",
+                  subtitle = "Facility storage is shown in the Storage tab",
+                  height = "440px"
+                )
+              ),
+              fluidRow(
+                filter_box(
+                  title = "Category View",
+                  width = 3,
+                  collapsible = FALSE,
+                  filter_group(
+                    "chart-bar",
+                    "Display mode",
+                    selectInput(
+                      "plot_selection_waste_category",
+                      label = NULL,
+                      choices = c("Ranked Bar", "Annual Trend"),
+                      selected = "Ranked Bar",
+                      width = "100%"
+                    )
+                  )
                 ),
-                selectInput(
-                  "plot_selection_waste_category", label = NULL,
-                  choices = c("Waste by Category Over Time (Line Chart)" = "line",
-                              "Total Waste by Category (Pie Chart)" = "pie"),
-                  selected = "line",
-                  width = "100%"
+                plot_box(
+                  title = "Wood waste generation by category",
+                  output_id = "wasteCategoryPlot",
+                  subtitle = "Cumulative 2016\u20132024",
+                  height = "460px",
+                  width = 9
+                )
+              ),
+              fluidRow(
+                filter_box(
+                  title = "Breakdown",
+                  width = 3,
+                  collapsible = FALSE,
+                  filter_group(
+                    "layer-group",
+                    "Group series by",
+                    radioButtons(
+                      "gen_breakdown_dim",
+                      label = NULL,
+                      choices = c("Statistical Region" = "region", "Waste Type" = "type"),
+                      selected = "region"
+                    )
+                  )
+                ),
+                plot_box(
+                  title = "Generation trends by region or waste type",
+                  output_id = "generationBreakdownPlot",
+                  subtitle = "Top 5 series highlighted; remaining muted and hoverable",
+                  height = "460px",
+                  width = 9
                 )
               )
             )
           ),
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 9,
-            title = "Total Wood Waste Generation by Waste Category",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("wasteCategoryPlot", height = "600px")
-          )
-        ),
-        fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Total Wood Waste Generation by Region and Year",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("wasteByRegionYear")
-          )
-        ),
-        fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Total Wood Waste Generation by Type and Year",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("wasteByTypeYear")
-          )
-        ),
-        # Section Treatment -----
-        fluidRow(
-          column(12,
-                 h3("Waste Treatment Analysis", style = "color: #3c8dbc; margin-bottom: 5px;"),
-                 p("This section is focused on wood waste that has been transferred for treatment, 
-      distinct from the previous charts showing overall waste generation patterns.", 
-                   style = "margin-bottom: 20px; color: #666;")
-          )
-        ),
-        fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Total Wood Waste Transferred for Treatment by Year",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("wasteTransferred")
-          )
-        ),
-        fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Total Wood Waste Transferred for Treatment by Region and Year",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("wasteTransferredByRegionYear")
-          )
-        ),
-        fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Total Wood Waste Transferred for Treatment by Type and Year",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("wasteTransferredByTypeYear")
-          )
-        ),
-        # Section Storage -----
-        fluidRow(
-          column(12,
-                 h3("Waste Storage Analysis", style = "color: #3c8dbc; margin-bottom: 5px;"),
-                 p("This section comapares wood waste inventory levelsat the start and the end of the year.", 
-                   style = "margin-bottom: 20px; color: #666;")
-          )
-        ),
-        fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Wood Waste Storage Comparison",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("wasteStorage")
-          )
-        ),
-        # Section End of Year -----
-        fluidRow(
-          column(12,
-                 h3("Waste End of Year Storage Analysis", style = "color: #3c8dbc; margin-bottom: 5px;"),
-                 p("This section examines wood waste inventory levels - the amount of waste stored at facilities 
-      at the end of each year.", 
-                   style = "margin-bottom: 20px; color: #666;")
-          )
-        ),
-        fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Total Wood Waste Stored at the End of the Year",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("wasteStoredEndYear")
-          )
-        ),
-        fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Total Wood Waste Stored at the End of the Year by Region and Year",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("wasteStoredEndYearByRegionYear")
-          )
-        ),
-        fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Total Wood Waste Stored at the End of the Year by Type and Year",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("wasteStoredEndYearByTypeYear")
-          )
-        ),
-        # Section Start of Year -----
-        fluidRow(
-          column(12,
-                 h3("Waste Start of Year Storage Analysis", style = "color: #3c8dbc; margin-bottom: 5px;"),
-                 p("This section examines wood waste inventory levels - the amount of waste stored at facilities 
-      at the start of each year.", 
-                   style = "margin-bottom: 20px; color: #666;")
-          )
-        ),
-        fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Total Wood Waste Stored at the Start of the Year",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("wasteStoredStartYear")
-          )
-        ),
-        fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Total Wood Waste Stored at the Start of the Year by Region and Year",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("wasteStoredStartYearByRegionYear")
-          )
-        ),
-        fluidRow(
-          box(
-            collapsible = TRUE,
-            collapsed = FALSE,
-            width = 12,
-            title = "Total Wood Waste Stored at the Start of the Year by Type and Year",
-            solidHeader = TRUE,
-            status = "primary",
-            plotlyOutput("wasteStoredStartYearByTypeYear")
-          )
-        ),
-      ),
-      # Collection ----
-      tabItem(
-        tabName = "collection",
-        h1("Collection of Wood Waste"),
-        
-        # Tabset for different collection views
-        tabsetPanel(
-          id = "collection_tabs",
-          
-          # Collection Storage ----
+
+          tabPanel(
+            "Transferred for Treatment",
+            div(
+              class = "tab-pane-spaced",
+              fluidRow(
+                filter_box(
+                  title = "View",
+                  width = 3,
+                  collapsible = FALSE,
+                  filter_group(
+                    "exchange-alt",
+                    "Breakdown",
+                    radioButtons(
+                      "gen_transferred_dim",
+                      label = NULL,
+                      choices = c(
+                        "Annual Total"       = "total",
+                        "Statistical Region" = "region",
+                        "Waste Type"         = "type"
+                      ),
+                      selected = "total"
+                    )
+                  )
+                ),
+                plot_box(
+                  title = "Wood waste transferred for treatment in Slovenia",
+                  output_id = "transferredExplorerPlot",
+                  height = "480px",
+                  width = 9
+                )
+              )
+            )
+          ),
+
           tabPanel(
             "Storage",
-            style = "margin-top: 20px;",
-            # Waste Storage Plot Selection ----
-            fluidRow(
-              box(
-                collapsible = TRUE,
-                width = 3,
-                solidHeader = TRUE, 
-                status = "primary",
-                title = "Select Filters:",
-                # inner container styling
-                tags$div(
-                  style = "background-color: #f8f9fa; padding: 20px; border-radius: 10px;
-                 margin: 10px 0;",
-                  
-                  # Year selection
-                  tags$div(
-                    style = "margin-bottom: 25px;",
-                    tags$label(
-                      tags$span(icon("calendar-alt", style = "margin-right: 8px;"),
-                                style = "color: #2c3e50;"),
-                      "Select a Period:",
-                      style = "font-weight: bold; color: #2c3e50;
-           display: block; margin-bottom: 10px; font-size: 14px;"
-                    ),
-                    sliderInput(
-                      "year_selection_coll_storage",
+            div(
+              class = "tab-pane-spaced",
+              fluidRow(
+                plot_box(
+                  title = "Producer storage: start vs. end of year",
+                  output_id = "wasteStorage",
+                  subtitle = "Vertical segments show annual buildup or drawdown",
+                  height = "440px"
+                )
+              ),
+              fluidRow(
+                filter_box(
+                  title = "View",
+                  width = 3,
+                  collapsible = FALSE,
+                  filter_group(
+                    "clock",
+                    "Snapshot point",
+                    radioButtons(
+                      "gen_storage_point",
                       label = NULL,
-                      min = 2016,
-                      max = 2030,
-                      value = c(2016, 2030),
-                      sep = ""
+                      choices = c("End of Year" = "end", "Start of Year" = "start"),
+                      selected = "end"
                     )
                   ),
-                  
-                  # Waste Type selection
-                  tags$div(
-                    style = "margin-bottom: 25px;",
-                    tags$label(
-                      tags$span(icon("recycle", style = "margin-right: 8px;"),
-                                style = "color: #3498db;"),
-                      "Select Waste Type:",
-                      style = "font-weight: bold; color: #2c3e50;
-                     display: block; margin-bottom: 10px; font-size: 14px;"
-                    ),
-                    selectizeInput(
-                      "type_of_waste_selection_coll_storage", label = NULL,
-                      choices = NULL, selected = NULL, multiple = TRUE,
-                      options = list(
-                        plugins = list("remove_button"),
-                        placeholder = "Select types of waste to compare"
+                  filter_group(
+                    "layer-group",
+                    "Dimension",
+                    radioButtons(
+                      "gen_storage_dim",
+                      label = NULL,
+                      choices = c(
+                        "Annual Total"       = "total",
+                        "Statistical Region" = "region",
+                        "Waste Type"         = "type"
                       ),
-                      width = "100%"
+                      selected = "region"
                     )
-                  ),
-                  
-                  # Region selection
-                  tags$div(
-                    style = "margin-bottom: 10px;",
-                    tags$label(
-                      tags$span(icon("map-marker-alt", style = "margin-right: 8px;"),
-                                style = "color: #27ae60;"),
-                      "Select Region:",
-                      style = "font-weight: bold; color: #2c3e50;
-                     display: block; margin-bottom: 10px; font-size: 14px;"
-                    ),
-                    selectizeInput(
-                      "region_selection_coll_storage", label = NULL,
-                      choices = NULL, selected = NULL, multiple = TRUE,
-                      options = list(
-                        plugins = list("remove_button"),
-                        placeholder = "Select regions to compare"
-                      ),
-                      width = "100%"
-                    )
-                  )
-                )
-              ),
-              box(
-                collapsible = TRUE, 
-                width = 9,
-                solidHeader = TRUE, 
-                status = "primary",
-                title = "Comparison of Waste Stored at Year's End and Next Year's Start",
-                plotlyOutput("selectedPlot1", height = "600px")
-              )
-            )
-          ),
-          # Collection Received ----
-          tabPanel("Received",
-                   # Info Boxes ----
-                   # add space between
-                   fluidRow(
-                     class = "info-boxes-row-collection",
-                     infoBoxOutput("totalReceivedWaste"),
-                     infoBoxOutput("highestWasteProducingRegion")
-                   ),
-                   fluidRow(
-                     class = "info-boxes-row-center",
-                     infoBoxOutput("totalWasteFromProducersNoRecord"),
-                     infoBoxOutput("totalWasteFromProducers"),
-                     infoBoxOutput("totalWasteFromCollectors"),
-                     infoBoxOutput("totalWasteFromProcessors")
-                   ),
-                   # Custom CSS styles ----
-                   tags$style(
-                     '
-                       #totalWasteFromProducersNoRecord .info-box-icon {
-                         background-color: #E69F00 !important; /* Color for waste from producers no record */
-                       }
-                       #totalWasteFromProducers .info-box-icon {
-                         background-color: #56B4E9 !important; /* Color for waste from producers with record */
-                       }
-                       #totalWasteFromCollectors .info-box-icon {
-                         background-color: #009E73 !important; /* Color for waste from collectors */
-                       }
-                       #totalWasteFromProcessors .info-box-icon {
-                         background-color: #F0E442 !important; /* Color for waste from processors */
-                       }
-                       .info-box-icon {
-                         color: white; /* Default text color */
-                       }
-                     '
-                   ),
-                   # Waste Received by Year ----
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       width = 12,
-                       title = "Total Wood Waste Received by Year by Source",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       plotlyOutput("totalWasteReceivedByYear")
-                     )
-                   ),
-                   # Waste Received by Region ----
-                   fluidRow(
-                     # Add a dropdown menu for plot selection
-                     box(
-                       collapsible = TRUE,
-                       title = "Waste Data Plot Selection",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       width = 3,
-                       
-                       # Background
-                       tags$div(
-                         style = "background-color: #f8f9fa; padding: 20px; border-radius: 10px; margin: 10px 0;",
-                         
-                         # Plot type selection section
-                         tags$div(
-                           style = "margin-bottom: 25px;",
-                           tags$label(
-                             tags$span(icon("chart-line"), style = "color: #3498db; margin-right: 8px;"),
-                             "Choose a Plot Type:",
-                             style = "font-weight: bold; color: #2c3e50; display: block; margin-bottom: 10px; font-size: 14px;"
-                           ),
-                           selectInput(
-                             inputId = "plot_type_coll_received", 
-                             label = NULL,
-                             choices = c("Stacked Bar Plot" = "stacked", 
-                                         "Faceted Bar Plot" = "faceted", 
-                                         "Grouped Bar Plot" = "grouped"),
-                             selected = "stacked",
-                             width = "100%"
-                           ),
-                           tags$small(
-                             icon("info-circle"), 
-                             "Select visualization style",
-                             style = "color: #6c757d; font-style: italic;"
-                           )
-                         ),
-                       
-                         # Statistical regions selection section
-                         tags$div(
-                           style = "margin-bottom: 25px;",
-                           tags$label(
-                             tags$span(icon("map-marked-alt"), style = "color: #27ae60; margin-right: 8px;"),
-                             "Select Statistical Regions:",
-                             style = "font-weight: bold; color: #2c3e50; display: block; margin-bottom: 10px; font-size: 14px;"
-                           ),
-                           selectizeInput(
-                             inputId = "region_filter", 
-                             label = NULL,
-                             choices = NULL,  
-                             multiple = TRUE,
-                             options = list(plugins = list("remove_button"), placeholder = "Select Statistical Regions"),
-                             width = "100%"
-                           ),
-                           tags$small(
-                             icon("info-circle"), 
-                             "Choose one or more regions to analyze",
-                             style = "color: #6c757d; font-style: italic;"
-                           )
-                         ),
-                       
-                         # Sources selection section
-                         tags$div(
-                           style = "margin-bottom: 10px;",
-                           tags$label(
-                             tags$span(icon("list"), style = "color: #e74c3c; margin-right: 8px;"),
-                             "Select Sources:",
-                             style = "font-weight: bold; color: #2c3e50; display: block; margin-bottom: 10px; font-size: 14px;"
-                           ),
-                           selectizeInput(
-                             inputId = "source_filter", 
-                             label = NULL,
-                             choices = c("From Producers (No Record)", 
-                                         "From Producers (With Record)", 
-                                         "From Collectors (RS)", 
-                                         "From Processors (RS)"),
-                             selected = c("From Producers (No Record)", 
-                                          "From Producers (With Record)", 
-                                          "From Collectors (RS)", 
-                                          "From Processors (RS)"), 
-                             multiple = TRUE,
-                             options = list(plugins = list("remove_button"), placeholder = "Select Sources"),
-                             width = "100%"
-                           ),
-                           tags$small(
-                             icon("info-circle"), 
-                             "Filter by waste source categories",
-                             style = "color: #6c757d; font-style: italic;"
-                           )
-                         )
-                       )
-                     ),
-                     box(
-                       collapsible = TRUE,
-                       title = "Waste Data Plot",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       width = 9,
-                       plotlyOutput("selectedPlot2", height = "700px")
-                     )
-                   )
-          ),
-          # Collection Municipal ----
-          tabPanel("Municipal",
-                   style = "margin-top: 20px;",
-                   fluidRow(
-                     column(
-                       width = 3,  # Left column: Filter options first, then the InfoBox
-                       fluidRow(
-                         box(
-                           collapsible = TRUE,
-                           width = 12,
-                           title = "Filter Options",
-                           solidHeader = TRUE,
-                           status = "primary",
-                           
-                           # Background
-                           tags$div(
-                             style = "background-color: #f8f9fa; padding: 20px; border-radius: 10px; margin: 10px 0;",
-                           
-                           # Region selection section
-                           tags$div(
-                             style = "margin-bottom: 25px;",
-                             tags$label(
-                               tags$span(icon("map-marker-alt"), style = "color: #3498db; margin-right: 8px;"),
-                               "Statistical Region:",
-                               style = "font-weight: bold; color: #2c3e50; display: block; margin-bottom: 10px; font-size: 14px;"
-                             ),
-                             selectInput("region1", label = NULL, choices = NULL, width = "100%"),
-                             tags$small(
-                               icon("info-circle"), 
-                               "Filter data by geographic area",
-                               style = "color: #6c757d; font-style: italic;"
-                             )
-                           ),
-                           
-                           # Waste type selection section
-                           tags$div(
-                             style = "margin-bottom: 25px;",
-                             tags$label(
-                               tags$span(icon("recycle"), style = "color: #27ae60; margin-right: 8px;"),
-                               "Select Type of Waste:",
-                               style = "font-weight: bold; color: #2c3e50; display: block; margin-bottom: 10px; font-size: 14px;"
-                             ),
-                             selectInput("waste_type", label = NULL, choices = NULL, width = "100%"),
-                             tags$small(
-                               icon("info-circle"), 
-                               "Choose specific waste type",
-                               style = "color: #6c757d; font-style: italic;"
-                             )
-                           ),
-                           
-                           # Municipality count section
-                           tags$div(
-                             style = "margin-bottom: 10px;",
-                             tags$label(
-                               tags$span(icon("list-ol"), style = "color: #e74c3c; margin-right: 8px;"),
-                               "Number of Municipalities to Display:",
-                               style = "font-weight: bold; color: #2c3e50; display: block; margin-bottom: 10px; font-size: 14px;"
-                             ),
-                             numericInput("top_n_municipal", label = NULL, value = 10, min = 1, max = 50, width = "100%"),
-                             tags$small(
-                               icon("info-circle"), 
-                               "Limit results to top performers (Max: 10)",
-                               style = "color: #6c757d; font-style: italic;"
-                             )
-                           )
-                           )
-                         )
-                       ),
-                       fluidRow(
-                         column(
-                           width = 12,
-                           div(
-                             style = "margin-top: 20px; padding: 10px;",
-                             infoBoxOutput("maxWasteMunicipality", width = 12)  # InfoBox comes after filtering
-                           )
-                         )
-                       )
-                     ),
-                     column(
-                       width = 9,  # Right column: Plot output
-                       fluidRow(
-                         box(
-                           collapsible = TRUE,
-                           width = 12,
-                           title = "Waste Collected by Municipality (2018-2024)",
-                           solidHeader = TRUE,
-                           status = "primary",
-                           plotlyOutput("municipalComparison", height = "600px")
-                         )
-                       )
-                     )
-                   )
-          ),
-          # Collection Municipal Collected ----
-          tabPanel("Municipal Collected",
-                   style = "margin-top: 20px;",
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       width = 12,
-                       title = "Total Waste Collected by Year",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       plotlyOutput("plot1")
-                     )
-                   ),
-                   fluidRow(
-                     box(
-                       width = 3,
-                       title = "Filter Options",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       tags$div(
-                         style = "background-color: #f8f9fa; padding: 20px; border-radius: 10px; margin: 10px 0;",
-                         
-                         # Year selection section
-                         tags$div(
-                           style = "margin-bottom: 25px;",
-                           tags$label(
-                             tags$span(icon("calendar-alt"), style = "margin-right: 8px;"),
-                             "Select Year:",
-                             style = "font-weight: bold; color: #2c3e50; display: block; margin-bottom: 10px; font-size: 14px;"
-                           ),
-                           selectInput(
-                             "selected_year", 
-                             label = NULL,
-                             choices = NULL,
-                             width = "100%"
-                           ),
-                           tags$small(
-                             icon("info-circle"), 
-                             "Choose the year for analysis",
-                             style = "color: #6c757d; font-style: italic;"
-                           )
-                         ),
-                         
-                         # Top N municipalities section
-                         tags$div(
-                           style = "margin-bottom: 20px;",
-                           tags$label(
-                             tags$span(icon("list-ol"), style = "color: #27ae60; margin-right: 8px;"),
-                             "Display Limit:",
-                             style = "font-weight: bold; color: #2c3e50; display: block; margin-bottom: 10px; font-size: 14px;"
-                           ),
-                           numericInput(
-                             "top_n", 
-                             label = NULL,
-                             value = 10, 
-                             min = 1, 
-                             max = 50,
-                             width = "100%"
-                           ),
-                           tags$small(
-                             icon("info-circle"), 
-                             "Number of top municipalities to show",
-                             style = "color: #6c757d; font-style: italic;"
-                           )
-                         )
-                       )
-                     ),
-                     box(
-                       width = 9,
-                       title = paste("Waste Collected by Top Municipality per Year"),
-                       solidHeader = TRUE,
-                       status = "primary",
-                       collapsible = TRUE,
-                       plotlyOutput("plot2")
-                     )
-                   ),
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       width = 12,
-                       height      = "600px",
-                       title = "Average Yearly Waste Collected by Municipality (2018-2024)",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       plotlyOutput("plot3", height = "550px")
-                     )
-                   ),
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       width = 12,
-                       title = "Waste Types Collected by Year",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       plotlyOutput("plot4")
-                     )
-                   ),
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       width = 12,
-                       title = "Heatmap of Waste Collection by Region and Year",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       plotlyOutput("plot5")
-                     )
-                   )
-          ),
-          
-          # Collection Management ----
-          tabPanel(
-            "Management",
-            style = "margin-top: 20px;",
-            fluidRow(
-              box(
-                collapsible = TRUE,
-                solidHeader = TRUE,
-                status = "primary",
-                title = "Total Waste Management Trend (2016-2024)",
-                plotlyOutput("totalWasteTrend"),
-                width = 12
-              )
-            ),
-            fluidRow(
-              box(
-                collapsible = TRUE,
-                solidHeader = TRUE,
-                status = "primary",
-                title = "Total Waste Management by Region",
-                plotlyOutput("wasteByRegion"),
-                width = 12
-              )
-            ),
-            fluidRow(
-              box(
-                collapsible = TRUE,
-                solidHeader = TRUE,
-                status = "primary",
-                title = "Total Waste Management by Type and Year",
-                fluidRow(
-                  column(12,
-                         tags$div(
-                           style = "background-color: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 15px;",
-                           tags$h5(
-                             icon("filter", style = "margin-right: 8px;"), 
-                             "Filter Options",
-                             style = "margin-top: 0; color: #2c3e50; font-weight: bold;"
-                           ),
-                           fluidRow(
-                             column(6,
-                                    selectInput("yearFilter", 
-                                                label = tagList(
-                                                  icon("calendar-alt", style = "margin-right: 8px;"),
-                                                  "Select Year:"
-                                                ),
-                                                choices = NULL,  # Will be populated from server
-                                                selected = NULL)
-                             ),
-                             column(6,
-                                    tags$div(
-                                      style = "margin-top: 25px;",
-                                      tags$small(
-                                        icon("info-circle"), 
-                                        "Choose 'All Years' to see combined totals",
-                                        style = "color: #6c757d;"
-                                      )
-                                    )
-                             )
-                           )
-                         )
                   )
                 ),
-                tags$div(
-                  style = "background-color: white; padding: 10px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);",
-                  plotlyOutput("wasteByTypeAndYear")
-                ),
-                width = 12
-              )
-            ),
-            fluidRow(
-              column(
-                3,
-                box(
-                  collapsible = TRUE,
-                  width = 12,
-                  solidHeader = TRUE,
-                  status = "primary",
-                  title = "Filter Options",
-                  tags$div(
-                    style = "background-color: #f8f9fa; padding: 15px; border-radius: 8px; margin: 10px 0;",
-                    
-                    # Region filter
-                    tags$div(
-                      style = "margin-bottom: 20px;",
-                      tags$label(
-                        tags$span(icon("map-marker-alt"), style = "color: #3498db; margin-right: 8px;"),
-                        "Statistical Region:",
-                        style = "font-weight: bold; color: #2c3e50; display: block; margin-bottom: 8px;"
-                      ),
-                      selectInput(
-                        "region", 
-                        label = NULL,
-                        choices = NULL,
-                        width = "100%"
-                      ),
-                      tags$small(
-                        icon("info-circle"), 
-                        "Filter data by geographic area",
-                        style = "color: #6c757d; font-style: italic;"
-                      )
-                    ),
-                    
-                    # Waste type filter
-                    tags$div(
-                      style = "margin-bottom: 20px;",
-                      tags$label(
-                        tags$span(icon("recycle"), style = "color: #27ae60; margin-right: 8px;"),
-                        "Waste Category:",
-                        style = "font-weight: bold; color: #2c3e50; display: block; margin-bottom: 8px;"
-                      ),
-                      selectInput(
-                        "wasteType", 
-                        label = NULL,
-                        choices = NULL,
-                        width = "100%"
-                      ),
-                      tags$small(
-                        icon("info-circle"), 
-                        "Choose specific waste type",
-                        style = "color: #6c757d; font-style: italic;"
-                      )
-                    ),
-                    
-                    # Year range slider
-                    tags$div(
-                      style = "margin-bottom: 10px;",
-                      tags$label(
-                        tags$span(icon("calendar-alt"), style = "color: #e74c3c; margin-right: 8px;"),
-                        "Time Period:",
-                        style = "font-weight: bold; color: #2c3e50; display: block; margin-bottom: 12px;"
-                      ),
-                      sliderInput(
-                        "yearRange",
-                        label = NULL,
-                        min = 2016,
-                        max = 2030,
-                        value = c(2016, 2030),
-                        step = 1,
-                        sep = ""
-                      ),
-                      tags$small(
-                        icon("info-circle"), 
-                        "Adjust the analysis timeframe",
-                        style = "color: #6c757d; font-style: italic;"
-                      )
-                    )
-                  )
-                )
-              ),
-              
-              column(
-                9,
-                box(
-                  collapsible = TRUE,
-                  solidHeader = TRUE,
-                  status = "primary",
-                  title = "Management of Waste Over Time by Region and Type",
-                  width = 12,
-                  plotlyOutput("detailedPlot", height = "600px")
+                plot_box(
+                  title = "Stored wood waste breakdown",
+                  output_id = "storageBreakdownPlot",
+                  subtitle = "Top 5 series highlighted for region and waste type views",
+                  height = "480px",
+                  width = 9
                 )
               )
             )
+          )
+        ),
+        methodology_drawer(
+          tags$ul(
+            tags$li("All generation figures are in metric tons (2016-2024) from ARSO producer reports."),
+            tags$li("A reporting break in 2017 affects municipal wood waste codes in generation records."),
+            tags$li("From 2018 onward, generator self-reports undercount non-municipal wood waste relative to SURS national totals (12,485 t vs. 68,636 t in 2023)."),
+            tags$li("Unattributed-region rows (NEOPREDELJENO) dropped by the pipeline in 2018 and 2021 are excluded."),
+            tags$li("Exports outside the EU total 0 tons across 2016-2024 and are folded into the Exports KPI subtitle.")
           )
         )
       ),
-      # Treatment ----
+
+      # =====================================================================
+      # 3. COLLECTION
+      # =====================================================================
+      tabItem(
+        tabName = "collection",
+        h1("Collection of Wood Waste"),
+        tabsetPanel(
+          id = "collection_tabs",
+
+          tabPanel(
+            "Storage",
+            div(
+              class = "tab-pane-spaced",
+              fluidRow(
+                filter_box(
+                  title = "Filters",
+                  width = 3,
+                  filter_group(
+                    "calendar",
+                    "Year range",
+                    sliderInput(
+                      "year_selection_coll_storage",
+                      label = NULL,
+                      min = 2016, max = 2022, value = c(2016, 2022),
+                      step = 1, sep = "", width = "100%"
+                    )
+                  ),
+                  filter_group(
+                    "recycle",
+                    "Waste type",
+                    selectizeInput(
+                      "type_of_waste_selection_coll_storage",
+                      label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                      options = list(placeholder = "All waste types", plugins = list("remove_button")),
+                      width = "100%"
+                    )
+                  ),
+                  filter_group(
+                    "map-marker-alt",
+                    "Statistical region",
+                    selectizeInput(
+                      "region_selection_coll_storage",
+                      label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                      options = list(placeholder = "All regions", plugins = list("remove_button")),
+                      width = "100%"
+                    )
+                  )
+                ),
+                plot_box(
+                  title = "Collector storage: start vs. end of year",
+                  output_id = "selectedPlot1",
+                  subtitle = "2016\u20132022 \u00b7 Vertical segments show annual stock change",
+                  height = "480px",
+                  width = 9
+                )
+              )
+            )
+          ),
+
+          tabPanel(
+            "Received",
+            div(
+              class = "tab-pane-spaced",
+              fluidRow(
+                class = "info-boxes-row",
+                infoBoxOutput("totalWasteFromProducersNoRecord", width = 3),
+                infoBoxOutput("totalWasteFromProducers", width = 3),
+                infoBoxOutput("totalWasteFromCollectors", width = 3),
+                infoBoxOutput("totalWasteFromProcessors", width = 3)
+              ),
+              fluidRow(
+                plot_box(
+                  title = "Annual wood waste received by source",
+                  output_id = "totalWasteReceivedByYear",
+                  height = "460px"
+                )
+              ),
+              fluidRow(
+                filter_box(
+                  title = "Filters",
+                  width = 3,
+                  filter_group(
+                    "chart-bar",
+                    "Layout",
+                    selectInput(
+                      "plot_type_coll_received",
+                      label = NULL,
+                      choices = c(
+                        "Stacked Bar"       = "Stacked Bar Chart",
+                        "Grouped Bar"       = "Grouped Bar Chart",
+                        "Faceted by Source" = "Faceted Bar Chart"
+                      ),
+                      selected = "Stacked Bar Chart",
+                      width = "100%"
+                    )
+                  ),
+                  filter_group(
+                    "map-marker-alt",
+                    "Statistical regions",
+                    selectizeInput(
+                      "region_filter",
+                      label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                      options = list(placeholder = "All regions", plugins = list("remove_button")),
+                      width = "100%"
+                    )
+                  ),
+                  filter_group(
+                    "truck",
+                    "Waste sources",
+                    selectizeInput(
+                      "source_filter",
+                      label = NULL,
+                      choices = c(
+                        "From Producers (No Record)"   = "waste_from_producers_no_record",
+                        "From Producers (With Record)" = "waste_from_producers_with_record",
+                        "From Collectors (RS)"         = "waste_from_collectors_RS",
+                        "From Processors (RS)"         = "waste_from_processors_RS"
+                      ),
+                      selected = NULL,
+                      multiple = TRUE,
+                      options = list(placeholder = "All sources", plugins = list("remove_button")),
+                      width = "100%"
+                    )
+                  )
+                ),
+                plot_box(
+                  title = "Waste received by region and source",
+                  output_id = "selectedPlot2",
+                  subtitle = "Cumulative 2016\u20132024",
+                  height = "540px",
+                  width = 9
+                )
+              )
+            )
+          ),
+
+          tabPanel(
+            "Municipalities",
+            div(
+              class = "tab-pane-spaced",
+              fluidRow(
+                plot_box(
+                  title = "Total municipal wood waste collected by year",
+                  output_id = "plot1",
+                  height = "420px"
+                )
+              ),
+              fluidRow(
+                column(
+                  width = 3,
+                  filter_box(
+                    title = "Municipality Trends",
+                    width = 12,
+                    filter_group(
+                      "map-marker-alt",
+                      "Statistical region",
+                      selectInput("region1", label = NULL, choices = NULL, width = "100%")
+                    ),
+                    filter_group(
+                      "recycle",
+                      "Waste type",
+                      selectInput("waste_type", label = NULL, choices = NULL, width = "100%")
+                    ),
+                    filter_group(
+                      "list-ol",
+                      "Top municipalities",
+                      numericInput("top_n_municipal", label = NULL, value = 5, min = 1, max = 10, width = "100%"),
+                      hint = "Displays 1 to 10 municipalities."
+                    )
+                  ),
+                  infoBoxOutput("maxWasteMunicipality", width = 12)
+                ),
+                plot_box(
+                  title = "Waste collected by municipality",
+                  output_id = "municipalComparison",
+                  height = "480px",
+                  width = 9
+                )
+              ),
+              fluidRow(
+                filter_box(
+                  title = "Annual Ranking",
+                  width = 3,
+                  filter_group(
+                    "calendar",
+                    "Year",
+                    selectInput("selected_year", label = NULL, choices = NULL, width = "100%")
+                  ),
+                  filter_group(
+                    "list-ol",
+                    "Top municipalities",
+                    numericInput("top_n", label = NULL, value = 10, min = 1, max = 30, width = "100%"),
+                    hint = "Displays 1 to 30 municipalities."
+                  )
+                ),
+                plot_box(
+                  title = "Top municipalities by collected waste",
+                  output_id = "plot2",
+                  height = "460px",
+                  width = 9
+                )
+              ),
+              fluidRow(
+                plot_box(
+                  title = "Municipal waste concentration (Pareto)",
+                  output_id = "municipalParetoPlot",
+                  subtitle = "2020\u20132024 \u00b7 Top 25 municipalities and cumulative national share",
+                  height = "460px"
+                )
+              ),
+              fluidRow(
+                plot_box(
+                  title = "Average yearly municipal waste collected",
+                  output_id = "plot3",
+                  subtitle = "2018\u20132024 \u00b7 Shaded municipalities have recorded wood or paper waste",
+                  height = "520px"
+                )
+              ),
+              fluidRow(
+                plot_box(
+                  title = "Waste types collected by year",
+                  output_id = "plot4",
+                  subtitle = "Top 5 waste types plus Other",
+                  height = "460px"
+                )
+              ),
+              fluidRow(
+                plot_box(
+                  title = "Collection intensity by region and year",
+                  output_id = "plot5",
+                  height = "500px"
+                )
+              )
+            )
+          ),
+
+          tabPanel(
+            "Management",
+            div(
+              class = "tab-pane-spaced",
+              fluidRow(
+                plot_box(
+                  title = "Annual waste management by destination",
+                  output_id = "totalWasteTrend",
+                  height = "460px"
+                )
+              ),
+              fluidRow(
+                plot_box(
+                  title = "Waste managed by statistical region",
+                  output_id = "wasteByRegion",
+                  subtitle = "Cumulative 2016\u20132024",
+                  height = "440px"
+                )
+              ),
+              fluidRow(
+                plot_box(
+                  title = "Waste managed by waste type",
+                  output_id = "wasteByTypeAndYear",
+                  height = "500px",
+                  extra_top = tags$div(
+                    class = "filter-inline-bar",
+                    fluidRow(
+                      column(
+                        4,
+                        filter_group(
+                          "calendar",
+                          "Year",
+                          selectInput("yearFilter", label = NULL, choices = NULL, width = "100%")
+                        )
+                      )
+                    )
+                  )
+                )
+              ),
+              fluidRow(
+                filter_box(
+                  title = "Filters",
+                  width = 3,
+                  filter_group(
+                    "map-marker-alt",
+                    "Statistical region",
+                    selectInput("region", label = NULL, choices = NULL, width = "100%")
+                  ),
+                  filter_group(
+                    "recycle",
+                    "Waste type",
+                    selectInput("wasteType", label = NULL, choices = NULL, width = "100%")
+                  ),
+                  filter_group(
+                    "calendar",
+                    "Year range",
+                    sliderInput(
+                      "yearRange",
+                      label = NULL,
+                      min = 2016, max = 2024, value = c(2016, 2024),
+                      step = 1, sep = "", width = "100%"
+                    )
+                  )
+                ),
+                plot_box(
+                  title = "Destination trends for selected region and waste type",
+                  output_id = "detailedPlot",
+                  height = "460px",
+                  width = 9
+                )
+              )
+            )
+          )
+        ),
+        methodology_drawer(
+          tags$ul(
+            tags$li("Collection records are in metric tons from ARSO (2016-2024). Municipal origin detail begins in 2018."),
+            tags$li("In Municipality Trends, 2018\u20132019 quantities reflect the collector's town and 2020 onward reflect municipality of origin; the annual, Pareto, map, and ranking views use municipality of origin for all years."),
+            tags$li("The 2019-to-2020 municipal jump (143,212 t to 213,799 t) reflects collector coverage expansion (~65 to ~90 reporting companies), not a real surge in waste."),
+            tags$li("Collector storage covers 2016-2022 only (2023-2024 were not reported in comparable format); 1,308 generator paste-in rows from ARSO's 2020 sheet are dropped by the pipeline."),
+            tags$li("Management totals sum the four outbound destinations and exclude warehouse stock.")
+          )
+        )
+      ),
+
+      # =====================================================================
+      # 4. TREATMENT
+      # =====================================================================
       tabItem(
         tabName = "treatment",
         h1("Treatment of Wood Waste"),
-        
-        # Tabset for different treatment views
         tabsetPanel(
           id = "treatment_tabs",
-          
-          # Treatment Storage ----
-          tabPanel("Storage", 
-                   style = "margin-top: 20px;", 
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       width = 2,
-                       title = "Select Filters:",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       tags$div(
-                         style = "background-color: #f8f9fa; padding: 20px; border-radius: 10px;
-       margin: 10px 0;",
-                         
-                         # Year selection
-                         tags$div(
-                           style = "margin-bottom: 25px;",
-                           tags$label(
-                             tags$span(icon("calendar-alt", style = "margin-right: 8px;"),
-                                       style = "color: #2c3e50;"),
-                             "Select a Period:",
-                             style = "font-weight: bold; color: #2c3e50;
-           display: block; margin-bottom: 10px; font-size: 14px;"
-                           ),
-                           sliderInput(
-                             "year_range_trt_storage",
-                             label = NULL,
-                             min = 2016,
-                             max = 2030,
-                             value = c(2016, 2030),
-                             sep = ""
-                           )
-                         ),
-                         
-                         # Waste Type selection
-                         tags$div(
-                           style = "margin-bottom: 25px;",
-                           tags$label(
-                             tags$span(icon("recycle", style = "margin-right: 8px;"),
-                                       style = "color: #3498db;"),
-                             "Select Waste Type:",
-                             style = "font-weight: bold; color: #2c3e50;
-           display: block; margin-bottom: 10px; font-size: 14px;"
-                           ),
-                           selectizeInput(
-                             "waste_type_trt_storage", label = NULL,
-                             choices = NULL, selected = NULL, multiple = TRUE,
-                             options = list(
-                               plugins = list("remove_button"),
-                               placeholder = "Select types of waste to compare"
-                             ),
-                             width = "100%"
-                           )
-                         ),
-                         
-                         # Region selection
-                         tags$div(
-                           style = "margin-bottom: 10px;",
-                           tags$label(
-                             tags$span(icon("map-marker-alt", style = "margin-right: 8px;"),
-                                       style = "color: #27ae60;"),
-                             "Select Region:",
-                             style = "font-weight: bold; color: #2c3e50;
-           display: block; margin-bottom: 10px; font-size: 14px;"
-                           ),
-                           selectizeInput(
-                             "region_trt_storage", label = NULL,
-                             choices = NULL, selected = NULL, multiple = TRUE,
-                             options = list(
-                               plugins = list("remove_button"),
-                               placeholder = "Select regions to compare"
-                             ),
-                             width = "100%"
-                           )
-                         )
-                       )
-                     ), 
-                     
-                     box(
-                       collapsible = TRUE,
-                       width = 10,
-                       title = "Wood Waste Storage Trends: Start vs End of Year",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       plotlyOutput("storageTrendsStartEnd", height = "600px")
-                     )
-                   )
-          ), 
-          
-          # Treatment Received ----
-          tabPanel("Received",
-                   style = "margin-top: 20px;",
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       title = "Waste Newly Received Over Years (in tons)",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       width = 12, 
-                       plotlyOutput("plot_yearly")
-                     )
-                   ),
-                   fluidRow(
-                     box(
-                       width = 2,
-                       solidHeader = TRUE, status = "primary",
-                       title = "Regional Waste Plot Selection",
-                       # inner container styling
-                       tags$div(
-                         style = "background-color: #f8f9fa; 
-                         padding: 20px; 
-                         border-radius: 10px;
-                         margin: 10px 0;",
-                         # Plot selection
-                         tags$div(
-                           style = "margin-bottom: 25px;",
-                           tags$label(
-                             tags$span(icon("chart-area", style = "margin-right: 8px;"),
-                                       style = "color: #3498db;"),
-                             "Choose a Plot:",
-                             style = "font-weight: bold; color: #2c3e50;
-           display: block; margin-bottom: 10px; font-size: 14px;"
-                           ),
-                           selectInput(
-                             "plot_selection_region", label = NULL,
-                             choices = c("Bar Chart" = "bar",
-                                         "Pie Chart" = "pie"),
-                             selected = "bar",
-                             width = "100%"
-                           )
-                         )
-                       )
-                     ),
-                     box(
-                       collapsible = TRUE,
-                       collapsed = FALSE,
-                       width = 10,
-                       title = "Waste Newly Received by Statistical Region (in tons)",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       plotlyOutput("regionalPlot", height = "600px")
-                     )
-                   ),
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       title = "Waste Newly Received by Type of Waste (in tons)", 
-                       solidHeader = TRUE,
-                       status = "primary",
-                       width = 12, 
-                       plotlyOutput("plot_waste_type")
-                     )
-                   )
-          ),
-          
-          # Treatment Treatment ----
-          tabPanel("Treatment", 
-                   style = "margin-top: 20px;", 
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       title = "Filter Data:",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       width = 12,
-                       fluidRow(
-                         column(6,
-                                sliderInput(
-                                  "year_range_trt_treatment",
-                                  "Select Year Range:",
-                                  min = 2016,
-                                  max = 2030,
-                                  value = c(2016, 2030),
-                                  sep = ""
-                                )
-                         ),
-                         column(6,
-                                selectizeInput(
-                                  "category_trt_treatment",
-                                  "Select Waste Category",
-                                  choices = NULL,
-                                  multiple = TRUE
-                                )
-                         )
-                       ),
-                       fluidRow(
-                         column(6,
-                                selectizeInput(
-                                  "region_trt_treatment",
-                                  "Select Region",
-                                  choices = NULL,
-                                  multiple = TRUE
-                                )
-                         ),
-                         column(6,
-                                selectizeInput(
-                                  "trt_process_trt_treatment",
-                                  "Select Treatment Process",
-                                  choices = NULL,
-                                  multiple = TRUE
-                                )
-                         )
-                       ),
-                       fluidRow(
-                         column(12,
-                                selectizeInput(
-                                  "waste_type_trt_treatment",
-                                  "Select Waste Type",
-                                  choices = NULL,
-                                  multiple = TRUE
-                                )
-                         )
-                       )
-                     )
-                   ),
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       title = "Waste Treatment Over Time by Waste Type (in tons)",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       width = 12,
-                       plotlyOutput("plot_waste_treatment", height = "500px")
-                     )
-                   )
-          ), 
-          
-          
-          
-          # Treatment Municipal Waste Collected ----
-          tabPanel("Municipal Waste Collected",
-                   style = "margin-top: 20px;",
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       title = "Total Waste Collected by Region (in tons)",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       width = 12,
-                       plotlyOutput("regionPlot", height = "600px")
-                     )
-                   ),
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       title = "Total Waste Collected by Type (in tons)",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       width = 12,
-                       plotlyOutput("wasteTypePlot", height = "600px")
-                     )
-                   ),
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       title = "Average Yearly Municipal Waste Collected for Treatment in Slovenia (2018-2021)",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       width = 12,
-                       plotlyOutput("wasteMap", height = "600px")
-                     )
-                   ),
-                   fluidRow(
-                     box(
-                       collapsible = TRUE,
-                       title = "Filter Data:",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       width = 3,
-                       sliderInput("top_n_trt_municipal", 
-                                   "Select Top N Municipalities:",
-                                   min = 1, 
-                                   max = 10, 
-                                   value = 3,
-                                   animate = TRUE,
-                                   ticks = FALSE
-                                   ),
-                       sliderInput("year_range_trt_municipal", "Select Year Range:",
-                                   min = 2016, max = 2030, value = c(2016, 2030), step = 1, sep = "")
-                     ),
-                     box(
-                       collapsible = TRUE,
-                       title = "Waste Collected Over Time by Municipality (in tons)",
-                       solidHeader = TRUE,
-                       status = "primary",
-                       width = 9,
-                       plotlyOutput("trendPlot", height = "600px")
-                     )
-                   )
-          ),
-          
-          # Treatment Input Treatment ----
-          tabPanel("Input Treatment", 
-                   style = "margin-top: 20px;", fluidRow(
-            box(
-              collapsible = TRUE,
-              title = "Filter Data:",
-              solidHeader = TRUE,
-              status = "primary",
-              width = 2,
-              sliderInput(
-                "year_filter",
-                "Select Year Range:",
-                min = 2016,
-                max = 2030,
-                value = c(2016, 2030),
-                sep = ""
-              ),
-              selectizeInput(
-                "waste_type_filter",
-                "Select Waste Type:",
-                choices = NULL,
-                multiple = TRUE
+
+          tabPanel(
+            "Storage",
+            div(
+              class = "tab-pane-spaced",
+              fluidRow(
+                filter_box(
+                  title = "Filters",
+                  width = 3,
+                  filter_group(
+                    "calendar",
+                    "Year range",
+                    sliderInput(
+                      "year_range_trt_storage",
+                      label = NULL,
+                      min = 2016, max = 2024, value = c(2016, 2024),
+                      step = 1, sep = "", width = "100%"
+                    )
+                  ),
+                  filter_group(
+                    "recycle",
+                    "Waste type",
+                    selectizeInput(
+                      "waste_type_trt_storage",
+                      label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                      options = list(placeholder = "All waste types", plugins = list("remove_button")),
+                      width = "100%"
+                    )
+                  ),
+                  filter_group(
+                    "map-marker-alt",
+                    "Statistical region",
+                    selectizeInput(
+                      "region_trt_storage",
+                      label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                      options = list(placeholder = "All regions", plugins = list("remove_button")),
+                      width = "100%"
+                    )
+                  )
+                ),
+                plot_box(
+                  title = "Treatment facility storage: start vs. end of year",
+                  output_id = "storageTrendsStartEnd",
+                  height = "480px",
+                  width = 9
+                )
               )
-            ),
-            box(
-              collapsible = TRUE,
-              title = "Mass Change During Treatment Over the Years by Waste Type (in tons)",
-              solidHeader = TRUE,
-              status = "primary",
-              width = 10,
-              plotlyOutput("inputTreatmentByYear", height = "600px"),
             )
-          )),
-          # Treatment Management ----
-          tabPanel("Management",
-                   style = "margin-top: 20px;",
-                   fluidRow(
-                     column(2,
-                            # --- Sidebar filter box ---
-                            box(
-                              title = "Filters", collapsible = TRUE, solidHeader = TRUE,
-                              status = "primary", width = NULL,
-                              
-                              radioButtons("dataset_selector", "Dataset:",
-                                           choices = c("2020–2024 Data"              = "data_2020_2024",
-                                                       "2022–2024 with Operations"   = "data_2022_2024"),
-                                           selected = "data_2020_2024"
-                              ),
-                              hr(),
-                              sliderInput("year_filter_mgmt", "Year range:",
-                                          min = 2016, max = 2030, value = c(2016, 2030), sep = ""
-                              ),
-                              hr(),
-                              selectizeInput("waste_type_filter_mgmt", "Input waste type:",
-                                             choices = NULL, multiple = TRUE
-                              ),
-                              selectizeInput("region_filter_mgmt", "Statistical region:",
-                                             choices = NULL, multiple = TRUE
-                              ),
-                              hr(),
-                              conditionalPanel(
-                                condition = "input.dataset_selector == 'data_2022_2024'",
-                                selectizeInput("treatment_operation_filter", "Treatment operation:",
-                                               choices = NULL, multiple = TRUE
-                                ),
-                                selectizeInput("further_treatment_filter", "Further treatment:",
-                                               choices = NULL, multiple = TRUE
-                                )
-                              )
-                            )
-                     ),
-                     
-                     column(10,
-                            # --- Sankey ---
-                            box(
-                              title = "Waste management flow (Sankey diagram)",
-                              collapsible = TRUE, solidHeader = TRUE,
-                              status = "primary", width = NULL,
-                              plotlyOutput("sankeyManagement", height = "600px")
-                            ),
-                            # --- Table ---
-                            box(
-                              title = "Total waste by destination (tons)",
-                              collapsible = TRUE, solidHeader = TRUE,
-                              status = "info", width = NULL,
-                              tableOutput("wasteSummaryTable")
-                            )
-                     )
-                   )
+          ),
+
+          tabPanel(
+            "Received",
+            div(
+              class = "tab-pane-spaced",
+              fluidRow(
+                plot_box(
+                  title = "Annual newly received waste by source",
+                  output_id = "plot_yearly",
+                  height = "480px"
+                )
+              ),
+              fluidRow(
+                plot_box(
+                  title = "Newly received waste by statistical region",
+                  output_id = "regionalPlot",
+                  subtitle = "Cumulative 2016\u20132024",
+                  height = "460px"
+                )
+              ),
+              fluidRow(
+                plot_box(
+                  title = "Newly received waste by waste type",
+                  output_id = "plot_waste_type",
+                  subtitle = "Cumulative 2016\u20132024",
+                  height = "520px"
+                )
+              )
+            )
+          ),
+
+          tabPanel(
+            "Operations",
+            div(
+              class = "tab-pane-spaced",
+              tags$div(
+                class = "filter-inline-bar",
+                fluidRow(
+                  column(
+                    4,
+                    filter_group(
+                      "calendar",
+                      "Year range",
+                      sliderInput(
+                        "year_range_trt_treatment",
+                        label = NULL,
+                        min = 2016, max = 2024, value = c(2016, 2024),
+                        step = 1, sep = "", width = "100%"
+                      )
+                    )
+                  ),
+                  column(
+                    4,
+                    filter_group(
+                      "layer-group",
+                      "Waste category",
+                      selectizeInput(
+                        "category_trt_treatment",
+                        label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                        options = list(placeholder = "All categories", plugins = list("remove_button")),
+                        width = "100%"
+                      )
+                    )
+                  ),
+                  column(
+                    4,
+                    filter_group(
+                      "map-marker-alt",
+                      "Statistical region",
+                      selectizeInput(
+                        "region_trt_treatment",
+                        label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                        options = list(placeholder = "All regions", plugins = list("remove_button")),
+                        width = "100%"
+                      )
+                    )
+                  )
+                ),
+                fluidRow(
+                  column(
+                    6,
+                    filter_group(
+                      "cogs",
+                      "Treatment process",
+                      selectizeInput(
+                        "trt_process_trt_treatment",
+                        label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                        options = list(placeholder = "All processes", plugins = list("remove_button")),
+                        width = "100%"
+                      )
+                    )
+                  ),
+                  column(
+                    6,
+                    filter_group(
+                      "recycle",
+                      "Waste type",
+                      selectizeInput(
+                        "waste_type_trt_treatment",
+                        label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                        options = list(placeholder = "All waste types", plugins = list("remove_button")),
+                        width = "100%"
+                      )
+                    )
+                  )
+                )
+              ),
+              fluidRow(
+                plot_box(
+                  title = "Waste entering treatment over time by waste type",
+                  output_id = "plot_waste_treatment",
+                  subtitle = "Top 5 types highlighted when unfiltered",
+                  height = "480px"
+                )
+              ),
+              fluidRow(
+                plot_box(
+                  title = "How treated waste is processed (EU hierarchy)",
+                  output_id = "treatmentHierarchyPlot",
+                  subtitle = "Share of filtered volume \u00b7 R12/R13 is intermediate pre-treatment, not final fate",
+                  height = "460px",
+                  extra_top = tags$div(
+                    class = "filter-inline-bar",
+                    radioButtons(
+                      "hierarchy_view_mode",
+                      label = NULL,
+                      choices = c("By Material Group" = "material", "By Year" = "year"),
+                      selected = "material",
+                      inline = TRUE
+                    )
+                  )
+                )
+              )
+            )
+          ),
+
+          tabPanel(
+            "Municipal Waste Collected",
+            div(
+              class = "tab-pane-spaced",
+              fluidRow(
+                plot_box(
+                  title = "Municipal waste collected for treatment by region",
+                  output_id = "regionPlot",
+                  subtitle = "Cumulative 2018\u20132021",
+                  height = "440px"
+                )
+              ),
+              fluidRow(
+                plot_box(
+                  title = "Municipal waste collected for treatment by waste type",
+                  output_id = "wasteTypePlot",
+                  subtitle = "Cumulative 2018\u20132021",
+                  height = "500px"
+                )
+              ),
+              fluidRow(
+                plot_box(
+                  title = "Average yearly municipal waste collected for treatment",
+                  output_id = "wasteMap",
+                  subtitle = "2018\u20132021 \u00b7 Shaded municipalities have recorded treatment collection",
+                  height = "520px"
+                )
+              ),
+              fluidRow(
+                filter_box(
+                  title = "Municipality Trend Filters",
+                  width = 3,
+                  filter_group(
+                    "list-ol",
+                    "Top municipalities",
+                    sliderInput(
+                      "top_n_trt_municipal",
+                      label = NULL,
+                      min = 1, max = 10, value = 5, step = 1, width = "100%"
+                    )
+                  ),
+                  filter_group(
+                    "calendar",
+                    "Year range",
+                    sliderInput(
+                      "year_range_trt_municipal",
+                      label = NULL,
+                      min = 2018, max = 2021, value = c(2018, 2021),
+                      step = 1, sep = "", width = "100%"
+                    )
+                  )
+                ),
+                plot_box(
+                  title = "Municipal waste collected for treatment over time",
+                  output_id = "trendPlot",
+                  height = "480px",
+                  width = 9
+                )
+              )
+            )
+          ),
+
+          tabPanel(
+            "Input Treatment",
+            div(
+              class = "tab-pane-spaced",
+              fluidRow(
+                filter_box(
+                  title = "Filters",
+                  width = 3,
+                  filter_group(
+                    "calendar",
+                    "Year range",
+                    sliderInput(
+                      "year_filter",
+                      label = NULL,
+                      min = 2018, max = 2024, value = c(2018, 2024),
+                      step = 1, sep = "", width = "100%"
+                    )
+                  ),
+                  filter_group(
+                    "recycle",
+                    "Waste type",
+                    selectizeInput(
+                      "waste_type_filter",
+                      label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                      options = list(placeholder = "All waste types", plugins = list("remove_button")),
+                      width = "100%"
+                    )
+                  )
+                ),
+                plot_box(
+                  title = "Mass change during treatment",
+                  output_id = "inputTreatmentByYear",
+                  subtitle = "2018\u20132024 \u00b7 2023\u20132024 mass gain reflects Osrednjeslovenska paper recycling (R03)",
+                  height = "480px",
+                  width = 9
+                )
+              )
+            )
+          ),
+
+          tabPanel(
+            "Management",
+            div(
+              class = "tab-pane-spaced",
+              fluidRow(
+                column(
+                  width = 3,
+                  filter_box(
+                    title = "Filters",
+                    width = 12,
+                    filter_group(
+                      "database",
+                      "Dataset",
+                      radioButtons(
+                        "dataset_selector",
+                        label = NULL,
+                        choices = c(
+                          "2020-2024 Data"            = "data_2020_2024",
+                          "2022-2024 with Operations" = "data_2022_2024"
+                        ),
+                        selected = "data_2020_2024"
+                      )
+                    ),
+                    filter_group(
+                      "calendar",
+                      "Year range",
+                      sliderInput(
+                        "year_filter_mgmt",
+                        label = NULL,
+                        min = 2020, max = 2024, value = c(2020, 2024),
+                        step = 1, sep = "", width = "100%"
+                      )
+                    ),
+                    filter_group(
+                      "recycle",
+                      "Input waste type",
+                      selectizeInput(
+                        "waste_type_filter_mgmt",
+                        label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                        options = list(placeholder = "Select input waste types", plugins = list("remove_button")),
+                        width = "100%"
+                      )
+                    ),
+                    filter_group(
+                      "map-marker-alt",
+                      "Statistical region",
+                      selectizeInput(
+                        "region_filter_mgmt",
+                        label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                        options = list(placeholder = "Select regions", plugins = list("remove_button")),
+                        width = "100%"
+                      )
+                    ),
+                    conditionalPanel(
+                      condition = "input.dataset_selector == 'data_2022_2024'",
+                      filter_group(
+                        "cogs",
+                        "Treatment operation",
+                        selectizeInput(
+                          "treatment_operation_filter",
+                          label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                          options = list(placeholder = "All operations", plugins = list("remove_button")),
+                          width = "100%"
+                        )
+                      ),
+                      filter_group(
+                        "share-alt",
+                        "Further treatment",
+                        selectizeInput(
+                          "further_treatment_filter",
+                          label = NULL, choices = NULL, selected = NULL, multiple = TRUE,
+                          options = list(placeholder = "All further treatments", plugins = list("remove_button")),
+                          width = "100%"
+                        )
+                      )
+                    )
+                  )
+                ),
+                column(
+                  width = 9,
+                  plot_box(
+                    title = "Waste management flow (Sankey diagram)",
+                    output_id = "sankeyManagement",
+                    height = "540px",
+                    width = 12,
+                    class = "sankey-desktop-box",
+                    extra_top = tagList(
+                      uiOutput("sankeyMgmtLegend"),
+                      tags$div(
+                        class = "sankey-mobile-note",
+                        "Wide flow diagram: see the summary table below for full numeric values on small screens."
+                      )
+                    )
+                  ),
+                  box(
+                    title = "Total waste by destination (tons)",
+                    width = 12,
+                    solidHeader = TRUE,
+                    status = "primary",
+                    collapsible = FALSE,
+                    tableOutput("wasteSummaryTable")
+                  )
+                )
+              )
+            )
+          )
+        ),
+        methodology_drawer(
+          tags$ul(
+            tags$li("Newly received totals exclude 1 January untreated opening stock for cross-year comparability."),
+            tags$li("Storage records cover all stored waste through 2021, then only waste produced by treatment in earlier years from 2022 onward (end-of-year imputed from next year's 1 January stock; 2024 end-of-year is not yet reported)."),
+            tags$li("Input Treatment shows both positive net mass loss and negative net mass gain from ARSO treatment balance records; 98.6% (2023) and 98.8% (2024) of negative mass change comes from Osrednjeslovenska R03 paper recycling (pulping/co-processing)."),
+            tags$li("Operations exclude untreated or stored BO rows and unattributed-region rows."),
+            tags$li("Management 2020 records use output-code scope where input codes were blank; 2022-2024 records filter by in-scope input codes before totalling.")
           )
         )
       )
     )
   )
-))
+)

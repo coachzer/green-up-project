@@ -1,11 +1,11 @@
 normalize_name <- function(x) {
   x |>
-    stri_trans_general("Latin-ASCII") |>      # č→c, ž→z, etc
+    stri_trans_general("Latin-ASCII") |>
     toupper() |>
-    str_replace_all("[^A-Z0-9]", "")          # drop spaces, hyphens, dots
+    str_replace_all("[^A-Z0-9]", "")
 }
 
-municipal_colors <- brewer.pal(10, "Paired")
+municipal_colors <- PALETTES$municipal
 
 # Short spellings in the ARSO data, mapped to the full names in map.geojson
 recode_map <- c(
@@ -38,13 +38,12 @@ received_source_spec <- data.frame(
     "From Collectors (RS)",
     "From Processors (RS)"
   ),
-  color = c("#E69F00", "#56B4E9", "#009E73", "#F0E442"),
   stringsAsFactors = FALSE
 )
 
 source_mapping <- setNames(received_source_spec$raw, received_source_spec$label)
-received_color_mapping <- setNames(received_source_spec$color, received_source_spec$label)
-received_trend_colors <- c("Total Received" = "#1f1f1f", received_color_mapping)
+received_source_labels <- setNames(received_source_spec$label, received_source_spec$raw)
+received_color_mapping <- PALETTES$received_source
 
 management_source_spec <- data.frame(
   raw = c(
@@ -59,73 +58,238 @@ management_source_spec <- data.frame(
     "Waste Sent to EU",
     "Waste Sent to Non-EU"
   ),
-  color = c("#2E86AB", "#A23B72", "#F18F01", "#C73E1D"),
   stringsAsFactors = FALSE
 )
 
 source_labels <- setNames(management_source_spec$label, management_source_spec$raw)
-source_colors <- setNames(management_source_spec$color, management_source_spec$label)
-management_trend_colors <- c("Total Amount" = "#1f1f1f", source_colors)
+source_colors <- PALETTES$management_source
 
-# Palette for types of waste
-waste_colors <- c(
-  "Forestry Waste (02 01 07)" = "#2D5016",                                         
-  "Bark and Cork Waste (03 01 01)" = "#8B4513",                                    
-  "Sawdust/Shavings/Cuttings (03 01 05)" = "#DEB887",                              
-  "Waste from Sorting of Paper and Cardboard for Recycling (03 03 08)" = "#4682B4",
-  "Paper and Cardboard Packaging (15 01 01)" = "#87CEEB",                          
-  "Wooden Packaging (15 01 03)" = "#D2691E",                                       
-  "Construction Wood Waste (17 02 01)" = "#A0522D",                                
-  "Paper and Cardboard from Waste Treatment (19 12 01)" = "#6495ED",               
-  "Wood Waste from Treatment (not 19 12 06) (19 12 07)" = "#CD853F",               
-  "Paper and Cardboard from Municipal Waste (20 01 01)" = "#B0C4DE",               
-  "Non-hazardous Wood from Municipal Waste (20 01 38)" = "#F4A460",                
-  "Bulky Municipal Waste (20 03 07)" = "#696969",                                  
-  "Other Unspecified Wood Waste (03 01 99)" = "#BC8F8F",                           
-  "Bark and Wood Waste from Pulp/Paper Production (03 03 01)" = "#5F8A5F",         
-  "Wood Containing Hazardous Substances (20 01 37*)" = "#DC143C"
+trt_received_labels <- c(
+  waste_received_own_waste       = "Own Waste",
+  waste_received_from_generators = "From Generators",
+  waste_received_from_collectors = "From Collectors",
+  waste_received_from_treatment  = "From Treatment",
+  waste_received_from_EU         = "From EU",
+  waste_received_from_non_EU     = "From Non-EU"
 )
 
-# Palette for waste categories
-waste_category_colors <- c(
-  "Agricultural/Forestry Waste" = "#228B22",      # Forest Green
-  "Wood/Paper Production Waste" = "#8B4513",      # Saddle Brown  
-  "Packaging Waste" = "#4682B4",                  # Steel Blue
-  "Construction/Demolition Waste" = "#708090",    # Slate Gray
-  "Waste Treatment Residues" = "#FF8C00",         # Dark Orange
-  "Municipal Waste" = "#9932CC"                   # Dark Orchid
+trt_mgmt_specs <- list(
+  data_2020_2024 = list(
+    cols = c(
+      waste_handed_to_collectors_RS   = "Collectors (Slovenia)",
+      waste_delivered_to_operators_RS = "Treatment Operators (Slovenia)",
+      waste_sent_to_EU                = "EU Member States",
+      waste_sent_to_non_EU            = "Non-EU Countries"
+    ),
+    stages = c(
+      "Input"       = "Input Waste",
+      "Output"      = "Output Waste",
+      "Destination" = "Destinations"
+    )
+  ),
+  data_2022_2024 = list(
+    cols = c(
+      waste_sent_to_collector_SI          = "Collectors (Slovenia)",
+      waste_sent_to_treatment_operator    = "Treatment Operators (Slovenia)",
+      waste_sent_to_EU_member_states      = "EU Member States",
+      waste_sent_to_non_EU_countries      = "Non-EU Countries",
+      waste_sent_to_self_storage_end_year = "Self Storage",
+      waste_sent_to_no_further_management = "No Further Management"
+    ),
+    stages = c(
+      "Input"       = "Input Waste",
+      "Treatment"   = "Treatment Operation",
+      "Output"      = "Output Waste",
+      "Further"     = "Further Treatment",
+      "Destination" = "Destinations"
+    )
+  )
 )
 
-# Palette for statistical regions
-region_colors <- c(
-  "GORENJSKA" = "#1f77b4",              # Blue
-  "GORIŠKA" = "#ff7f0e",                # Orange
-  "JUGOVZHODNA SLOVENIJA" = "#2ca02c",  # Green
-  "KOROŠKA" = "#d62728",                # Red
-  "OBALNO-KRAŠKA" = "#9467bd",          # Purple
-  "OSREDNJESLOVENSKA" = "#8c564b",      # Brown
-  "PODRAVSKA" = "#e377c2",              # Pink
-  "POMURSKA" = "#7f7f7f",               # Gray
-  "POSAVSKA" = "#bcbd22",               # Olive
-  "PRIMORSKO-NOTRANJSKA" = "#17becf",   # Cyan
-  "SAVINJSKA" = "#ffbb78",              # Light Orange
-  "ZASAVSKA" = "#98df8a",               # Light Green
-  "NEOPREDELJENO" = "#c7c7c7"           # Light Gray (unspecified)
-)
+all_mgmt_destinations <- unique(unname(unlist(lapply(trt_mgmt_specs, `[[`, "cols"))))
 
-# for te combined overview plot
-waste_colors_comb <- c(
-  "Generated" = "#0173B2",    # Blue
-  "Collected" = "#DE8F05",    # Orange  
-  "For Processing" = "#029E73" # Green
-)
+sum_cols <- function(df, cols) {
+  rowSums(as.data.frame(df[, cols, drop = FALSE]), na.rm = TRUE)
+}
 
-# Pallete for statistical regions
+waste_colors <- PALETTES$waste_types
+waste_colors_abbr <- setNames(
+  PALETTES$waste_types,
+  abbreviate_waste_label(names(PALETTES$waste_types))
+)
+waste_category_colors <- PALETTES$waste_categories
+region_colors <- PALETTES$regions
+
+# Shared plot builders ----
+plot_single_line <- function(df, x_col, y_col, color, name, y_title, filename = NULL) {
+  if (is.null(df) || nrow(df) == 0L) {
+    return(empty_plot())
+  }
+  d <- as.data.frame(df, stringsAsFactors = FALSE)
+  d$.x <- d[[x_col]]
+  d$.y <- as.numeric(d[[y_col]])
+  d <- d[order(d$.x), , drop = FALSE]
+  years <- sort(unique(d$.x))
+
+  plotly::plot_ly(
+    data = d,
+    x = ~.x,
+    y = ~.y,
+    type = "scatter",
+    mode = "lines+markers",
+    name = name,
+    line = list(color = color, width = 2.5),
+    marker = list(color = color, size = 7),
+    hovertemplate = paste0("<b>", name, "</b><br>Year: %{x}<br>%{y:,.1f} tons<extra></extra>")
+  ) |>
+    apply_plot_theme(
+      kind = "cartesian",
+      legend_position = "none",
+      x_title = "Year",
+      y_title = y_title,
+      filename = filename
+    ) |>
+    plotly::layout(
+      hovermode = "x unified",
+      xaxis = list(tickmode = "array", tickvals = years, ticktext = as.character(years)),
+      yaxis = list(rangemode = "tozero")
+    )
+}
+
+plot_top5_other_stacked <- function(df, value_col, y_title, filename = NULL) {
+  if (is.null(df) || nrow(df) == 0L) {
+    return(empty_plot())
+  }
+  d <- df |>
+    group_by(year, type_of_waste) |>
+    summarise(val = sum(.data[[value_col]], na.rm = TRUE), .groups = "drop")
+
+  if (nrow(d) == 0L) {
+    return(empty_plot())
+  }
+
+  top5_types <- d |>
+    group_by(type_of_waste) |>
+    summarise(total = sum(val, na.rm = TRUE), .groups = "drop") |>
+    arrange(desc(total)) |>
+    slice_head(n = 5L) |>
+    pull(type_of_waste)
+
+  summarized <- d |>
+    mutate(
+      group_name = if_else(type_of_waste %in% top5_types, type_of_waste, "Other"),
+      group_label = if_else(group_name == "Other", "Other", abbreviate_waste_label(group_name))
+    ) |>
+    group_by(year, group_name, group_label) |>
+    summarise(val = sum(val, na.rm = TRUE), .groups = "drop")
+
+  ordered_labels <- summarized |>
+    filter(group_label != "Other") |>
+    group_by(group_label) |>
+    summarise(total = sum(val, na.rm = TRUE), .groups = "drop") |>
+    arrange(desc(total)) |>
+    pull(group_label)
+
+  if ("Other" %in% summarized$group_label) {
+    ordered_labels <- c(ordered_labels, "Other")
+  }
+
+  years <- sort(unique(summarized$year))
+  p <- plotly::plot_ly()
+
+  for (idx in seq_along(ordered_labels)) {
+    lbl <- ordered_labels[[idx]]
+    sub_d <- summarized[summarized$group_label == lbl, , drop = FALSE]
+    sub_d <- sub_d[order(sub_d$year), , drop = FALSE]
+    col_val <- if (lbl == "Other") {
+      "#94a3b8"
+    } else if (lbl %in% names(waste_colors_abbr)) {
+      unname(waste_colors_abbr[[lbl]])
+    } else {
+      PALETTES$focus[((idx - 1L) %% length(PALETTES$focus)) + 1L]
+    }
+    full_name <- if (lbl == "Other") "Other waste types" else sub_d$group_name[1L]
+
+    p <- plotly::add_trace(
+      p,
+      data = sub_d,
+      x = ~year,
+      y = ~val,
+      type = "bar",
+      name = lbl,
+      marker = list(color = col_val, line = list(color = "#ffffff", width = 0.6)),
+      hovertemplate = paste0("<b>", full_name, "</b><br>Year: %{x}<br>%{y:,.1f} tons<extra></extra>")
+    )
+  }
+
+  apply_plot_theme(
+    p,
+    kind = "cartesian",
+    legend_position = "right",
+    x_title = "Year",
+    y_title = y_title,
+    filename = filename
+  ) |>
+    plotly::layout(
+      barmode = "stack",
+      hovermode = "closest",
+      xaxis = list(tickmode = "array", tickvals = years, ticktext = as.character(years)),
+      yaxis = list(rangemode = "tozero")
+    )
+}
+
+plot_multi_lines <- function(df, x_col, y_col, group_col, colors, y_title, filename = NULL, legend_position = "top") {
+  if (is.null(df) || nrow(df) == 0L) {
+    return(empty_plot())
+  }
+  d <- as.data.frame(df, stringsAsFactors = FALSE)
+  d$.x <- d[[x_col]]
+  d$.y <- as.numeric(d[[y_col]])
+  d$.g <- as.character(d[[group_col]])
+  groups <- unique(d$.g)
+  years <- sort(unique(d$.x))
+
+  p <- plotly::plot_ly()
+  for (idx in seq_along(groups)) {
+    grp <- groups[[idx]]
+    sub_d <- d[d$.g == grp, , drop = FALSE]
+    sub_d <- sub_d[order(sub_d$.x), , drop = FALSE]
+    col_val <- if (!is.null(names(colors)) && grp %in% names(colors)) {
+      unname(colors[[grp]])
+    } else {
+      colors[((idx - 1L) %% length(colors)) + 1L]
+    }
+    p <- plotly::add_trace(
+      p,
+      data = sub_d,
+      x = ~.x,
+      y = ~.y,
+      type = "scatter",
+      mode = "lines+markers",
+      name = grp,
+      line = list(color = col_val, width = 2.3),
+      marker = list(color = col_val, size = 6),
+      hovertemplate = paste0("<b>", grp, "</b><br>Year: %{x}<br>%{y:,.1f} tons<extra></extra>")
+    )
+  }
+
+  apply_plot_theme(
+    p,
+    kind = "cartesian",
+    legend_position = legend_position,
+    x_title = "Year",
+    y_title = y_title,
+    filename = filename
+  ) |>
+    plotly::layout(
+      hovermode = "x unified",
+      xaxis = list(tickmode = "array", tickvals = years, ticktext = as.character(years)),
+      yaxis = list(rangemode = "tozero")
+    )
+}
 
 # data ----
-## import from the data folder
-
-# Fail fast at startup if a regenerated CSV is missing columns the app uses -----
+# Fail fast at startup if a regenerated CSV is missing columns the app uses
 validate_columns <- function(df, expected, file) {
   missing <- setdiff(expected, names(df))
   if (length(missing) > 0) {
@@ -146,220 +310,91 @@ gnr_data <- read_csv("data/gnr_combined.csv", show_col_types = FALSE) |>
                      "temporarily_stored_end_year"),
                    "gnr_combined.csv")
 
-#### data for gnr_data infoBox ----
-
-# total waste
-total_waste <- gnr_data |>
-  summarize(
-    total_generated = sum(generated_in_the_year, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-total_waste <- round(total_waste$total_generated, 2)
-
-# total waste treated by the original generator
-total_treated_by_producer <- gnr_data |>
-  summarize(
-    total_treated_by_producer = sum(waste_treated_by_original_generator, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-total_treated_by_producer <- round(total_treated_by_producer$total_treated_by_producer, 2)
-
-# total waste transferred for treatment in RS
-totaL_transferred_RS <- gnr_data |>
-  summarize(
-    total_transferred_RS = sum(waste_transferred_for_treatment_in_RS, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-total_transferred_RS <- round(totaL_transferred_RS$total_transferred_RS, 2)
-
-# total sent to EU
-total_sent_EU <- gnr_data |>
-  summarize(
-    total_sent_EU = sum(waste_sent_for_treatment_EU, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-total_sent_EU <- round(total_sent_EU$total_sent_EU, 2)
-
-# total sent outside of EU
-total_sent_outside_EU <- gnr_data |>
-  summarize(
-    total_sent_outside_EU = sum(waste_sent_for_treatment_outside_EU, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-total_sent_outside_EU <- round(total_sent_outside_EU$total_sent_outside_EU, 2)
+total_treated_by_producer <- sum(gnr_data$waste_treated_by_original_generator, na.rm = TRUE)
+total_transferred_RS      <- sum(gnr_data$waste_transferred_for_treatment_in_RS, na.rm = TRUE)
+total_sent_EU             <- sum(gnr_data$waste_sent_for_treatment_EU, na.rm = TRUE)
+total_sent_outside_EU     <- sum(gnr_data$waste_sent_for_treatment_outside_EU, na.rm = TRUE)
 
 ### ------------ Collection Data ------------
-#### coll_storage_data ----
 coll_storage_data <- read_csv("data/coll_storage_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "type_of_waste",
                      "waste_stored_start_year", "waste_stored_end_year"),
                    "coll_storage_combined.csv")
-#### coll_received_data ----
+
 coll_received_data <- read_csv("data/coll_received_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "type_of_waste", "waste_category",
                      "total_waste_collected", "waste_from_producers_no_record",
                      "waste_from_producers_with_record", "waste_from_collectors_RS",
                      "waste_from_processors_RS"),
                    "coll_received_combined.csv")
-##### data for coll_received_data infoBox 
-total_waste_collected <- round(sum(coll_received_data$total_waste_collected, na.rm = TRUE), 2)
 
-highest_region <- coll_received_data |>
-  group_by(statistical_region) |>
-  summarize(total = sum(total_waste_collected, na.rm = TRUE),
-            .groups = "drop") |>
-  arrange(desc(total)) |>
-  slice(1) |>
-  pull(statistical_region)
-
-waste_from_producers_no_record <- round(sum(coll_received_data$waste_from_producers_no_record, na.rm = TRUE), 2)
-
-waste_from_producers_with_record <- round(sum(coll_received_data$waste_from_producers_with_record, na.rm = TRUE), 2)
-
-waste_from_collectors_RS <- round(sum(coll_received_data$waste_from_collectors_RS, na.rm = TRUE), 2)
-
-waste_from_processors_RS <- round(sum(coll_received_data$waste_from_processors_RS, na.rm = TRUE), 2)
-
-##### yearly data received plot
+waste_from_producers_no_record   <- sum(coll_received_data$waste_from_producers_no_record, na.rm = TRUE)
+waste_from_producers_with_record <- sum(coll_received_data$waste_from_producers_with_record, na.rm = TRUE)
+waste_from_collectors_RS         <- sum(coll_received_data$waste_from_collectors_RS, na.rm = TRUE)
+waste_from_processors_RS         <- sum(coll_received_data$waste_from_processors_RS, na.rm = TRUE)
 
 yearly_data_received <- coll_received_data |>
   group_by(year) |>
   summarize(
     total_collected = sum(total_waste_collected, na.rm = TRUE),
-    from_producers_no_record = sum(waste_from_producers_no_record, na.rm = TRUE),
-    from_producers_with_record = sum(waste_from_producers_with_record, na.rm = TRUE),
-    from_collectors_RS = sum(waste_from_collectors_RS, na.rm = TRUE),
-    from_processors_RS = sum(waste_from_processors_RS, na.rm = TRUE),
+    waste_from_producers_no_record = sum(waste_from_producers_no_record, na.rm = TRUE),
+    waste_from_producers_with_record = sum(waste_from_producers_with_record, na.rm = TRUE),
+    waste_from_collectors_RS = sum(waste_from_collectors_RS, na.rm = TRUE),
+    waste_from_processors_RS = sum(waste_from_processors_RS, na.rm = TRUE),
     .groups = "drop"
   )
 
-df_long_received <- melt(coll_received_data,
-                         id.vars = c("statistical_region", "type_of_waste", "year"),
-                         measure.vars = received_source_spec$raw,
-                         variable.name = "source", value.name = "total_collected"
-)
+yearly_data_received_long <- yearly_data_received |>
+  pivot_longer(
+    cols = all_of(received_source_spec$raw),
+    names_to = "source",
+    values_to = "amount"
+  ) |>
+  mutate(source_label = dplyr::recode(source, !!!received_source_labels))
+
+df_long_received <- coll_received_data |>
+  select(statistical_region, type_of_waste, year, all_of(received_source_spec$raw)) |>
+  pivot_longer(
+    cols = all_of(received_source_spec$raw),
+    names_to = "source",
+    values_to = "total_collected"
+  )
 
 total_collected_per_region <- df_long_received |>
   group_by(statistical_region) |>
-  summarize(total_collected = sum(total_collected, na.rm = TRUE)) |>
+  summarize(total_collected = sum(total_collected, na.rm = TRUE), .groups = "drop") |>
   arrange(desc(total_collected))
 
-df_long_received$statistical_region <- factor(df_long_received$statistical_region, 
-                                              levels = total_collected_per_region$statistical_region)
+df_long_received$statistical_region <- factor(
+  df_long_received$statistical_region,
+  levels = total_collected_per_region$statistical_region
+)
 
-#### coll_municipal_data ----
 coll_municipal_data <- read_csv("data/coll_municipal_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "name_of_municipality",
                      "type_of_waste", "total_waste_collected"),
                    "coll_municipal_combined.csv")
 
-# Reshape data for plotting
-df_long_municipal <- melt(
-  coll_municipal_data,
-  id.vars = c(
-    "year",
-    "statistical_region",
-    "name_of_municipality",
-    "type_of_waste"
-  ),
-  measure.vars = c("total_waste_collected"),
-  variable.name = "source",
-  value.name = "total_collected"
-)
+df_long_municipal <- coll_municipal_data |>
+  select(year, statistical_region, name_of_municipality, type_of_waste, total_waste_collected) |>
+  pivot_longer(
+    cols = "total_waste_collected",
+    names_to = "source",
+    values_to = "total_collected"
+  )
 
-#### coll_municipal_collected_data ----
 coll_municipal_collected_data <- read_csv("data/coll_municipal_collected_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "name_of_municipality",
                      "type_of_waste", "waste_by_municipality"),
                    "coll_municipal_collected_combined.csv")
 
-df_long_collected <- melt(
-  coll_municipal_collected_data,
-  id.vars = c(
-    "year",
-    "statistical_region",
-    "name_of_municipality",
-    "type_of_waste"
-  ),
-  measure.vars = c("waste_by_municipality"), # changed from total_waste_collected
-  variable.name = "source",
-  value.name = "total_collected"
-)
-
-plot_total_waste_by_year <- function(data) {
-  # Summarize total waste collected per year
-  summarized_data <- data |>
-    group_by(year) |>
-    summarize(total_collected = sum(total_collected, na.rm = TRUE),
-              .groups = "drop") |>
-    ungroup()
-  
-  p <- plot_ly(
-    data = summarized_data,
-    x = ~year,
-    y = ~total_collected,
-    type = 'scatter',
-    mode = 'lines+markers',
-    marker = list(size = 6),
-    line = list(width = 2)
-  ) |>
-    config(
-      toImageButtonOptions = list(
-        format = 'svg', # one of png, svg, jpeg, webp
-        filename = 'coll_total_waste_by_year',
-        # height = 1920,
-        width = 1080,
-        scale = 2)
-    ) |> 
-    layout(
-      title = "Total Waste Collected by Year",
-      xaxis = list(title = "Year", range = c(min(data$year), max(data$year))),
-      yaxis = list(title = "Amount Collected"),
-      showlegend = FALSE
-    )
-  
-  return(p)
-}
-
-plot_waste_by_municipality <- function(data, selected_year, top_n) {
-  # Summarize data for the selected year and top_n municipalities
-  summarized_data <- data |>
-    filter(year == selected_year) |>
-    group_by(name_of_municipality) |>
-    summarize(total_collected = sum(total_collected, na.rm = TRUE),
-              .groups = "drop") |>
-    top_n(top_n, total_collected) |>
-    ungroup() 
-  
-  # Create the bar plot using Plotly
-  p <- plot_ly(
-    data = summarized_data,
-    x = ~reorder(name_of_municipality, -total_collected),
-    y = ~total_collected,
-    type = 'bar'
-  ) |>
-    config(
-      toImageButtonOptions = list(
-        format = 'svg', # one of png, svg, jpeg, webp
-        filename = 'coll_waste_by_municipality',
-        # height = 1920,
-        width = 1080,
-        scale = 2)
-    ) |> 
-    layout(
-      #title = paste("Top", top_n, "Municipalities by Waste Collected in", selected_year),
-      xaxis = list(title = "Municipality", tickangle = -45),
-      yaxis = list(title = "Amount Collected"),
-      showlegend = FALSE
-    )
-  
-  return(p)
-}
+df_long_collected <- coll_municipal_collected_data |>
+  select(year, statistical_region, name_of_municipality, type_of_waste, waste_by_municipality) |>
+  pivot_longer(
+    cols = "waste_by_municipality",
+    names_to = "source",
+    values_to = "total_collected"
+  )
 
 slovenia_map <- st_read("data/map.geojson", quiet = TRUE) |>
   validate_columns("NAME_2", "data/map.geojson") |>
@@ -371,7 +406,7 @@ plot_waste_map <- function(data,
                            legend_title,
                            export_filename,
                            map_sf       = slovenia_map,
-                           palette_cols = c("#e7f2fe", "#94c1d9", "#1c6baf")) {
+                           palette_cols = PALETTES$sequential_blue) {
   stopifnot(
     is.character(value_col), length(value_col) == 1L,
     all(c("year", "name_of_municipality", value_col) %in% names(data))
@@ -423,1434 +458,954 @@ plot_waste_map <- function(data,
     )
 
   ggplotly(p, tooltip = "text") |>
-    config(
-      toImageButtonOptions = list(
-        format   = "svg",
-        filename = export_filename,
-        width    = 1080,
-        scale    = 2
-      )
-    ) |>
     layout(
-      hoverlabel = list(bgcolor = "white", font = list(family = "Arial", size = 12)),
-      xaxis      = list(autorange = TRUE),
-      yaxis      = list(autorange = TRUE),
+      xaxis = list(autorange = TRUE),
+      yaxis = list(autorange = TRUE),
       annotations = list(list(
         text = paste0(
           "Boundaries: <a href='https://www.geoboundaries.org/'>geoBoundaries</a>, ",
           "<a href='https://www.openstreetmap.org/copyright'>© OpenStreetMap contributors</a> (ODbL)"
         ),
         x = 0, y = 0, xref = "paper", yref = "paper", xanchor = "left", yanchor = "bottom",
-        showarrow = FALSE, font = list(size = 10, color = "#6c757d")
+        showarrow = FALSE, font = list(size = 11, color = "#6c757d")
       ))
+    ) |>
+    apply_plot_theme(
+      kind = "map",
+      legend_position = "none",
+      filename = export_filename
     )
-}
-
-plot_waste_types_by_year <- function(data) {
-  # Summarize data by year and type of waste
-  summarized_data <- data |>
-    group_by(year, type_of_waste) |>
-    summarize(total_collected = sum(total_collected, na.rm = TRUE),
-              .groups = "drop") |>
-    ungroup()
-  
-  p <- plot_ly(
-    data = summarized_data,
-    x = ~as.factor(year),
-    y = ~total_collected,
-    color = ~type_of_waste,
-    colors = waste_colors,
-    type = 'bar',
-    text = ~paste("Year:", year, "<br>Total Collected:", total_collected),
-    hoverinfo = 'text',
-    textposition = 'inside',
-    marker = list(
-      line = list(
-        width = 0.6,    # Adjust this value for border thickness
-        color = 'black' # Border color (you can change this)
-      )
-    )
-  ) |>
-    config(
-      toImageButtonOptions = list(
-        format = 'svg', # one of png, svg, jpeg, webp
-        filename = 'coll_waste_types_by_year',
-        # height = 1920,
-        width = 1080,
-        scale = 2)
-    ) |> 
-    layout(
-      # title = "Waste Types Collected by Year",
-      xaxis = list(title = "Year"),
-      yaxis = list(title = "Amount Collected"),
-      barmode = 'stack', # This creates the stacked bar effect
-      legend = list(
-        title=list(text='Type of Waste'),
-        orientation = "h",
-        x = 0.5,
-        xanchor = 'center',
-        y = -0.22
-      )
-    )
-  
-  return(p)
 }
 
 plot_heatmap_by_region <- function(data) {
   summarized_data <- data |>
     group_by(year, statistical_region) |>
-    summarize(total_collected = sum(total_collected, na.rm = TRUE),
-              .groups = "drop") |>
-    ungroup()
-  
-  p <- plot_ly(
+    summarize(total_collected = sum(total_collected, na.rm = TRUE), .groups = "drop")
+
+  if (nrow(summarized_data) == 0L) {
+    return(empty_plot())
+  }
+
+  plot_ly(
     data = summarized_data,
     x = ~as.factor(year),
     y = ~statistical_region,
     z = ~total_collected,
     type = "heatmap",
-    colors = colorRamp(c("#e7f2fe", "#94c1d9", "#1c6baf")),
-    hovertemplate = "Year: %{x}<br>Region: %{y}<br>Total: %{z}<extra></extra>",
+    colors = colorRamp(PALETTES$sequential_blue),
+    hovertemplate = "<b>%{y}</b><br>Year: %{x}<br>%{z:,.1f} tons<extra></extra>",
     showscale = TRUE,
-    colorbar = list(title = "Total Collected"),
-    # Add gaps between cells
-    xgap = 0.6,  # Gap between columns
-    ygap = 0.6   # Gap between rows
+    colorbar = list(title = "Tons"),
+    xgap = 1,
+    ygap = 1
   ) |>
-    config(
-      toImageButtonOptions = list(
-        format = 'svg', # one of png, svg, jpeg, webp
-        filename = 'coll_heatmap_region_by_year',
-        # height = 1920,
-        width = 1080,
-        scale = 2)
+    apply_plot_theme(
+      kind = "cartesian",
+      legend_position = "none",
+      x_title = "Year",
+      y_title = "Statistical Region",
+      y_format = NULL,
+      filename = "coll_heatmap_region_by_year"
     ) |>
-    layout(
-      title = "Heatmap of Waste Collection by Region and Year",
-      xaxis = list(title = "Year"),
-      yaxis = list(title = "Statistical Region"),
-      plot_bgcolor = "black"  # Background color shows through gaps
-    )
-  
-  return(p)
+    layout(plot_bgcolor = "white")
 }
 
-#### coll_management_data ----
 coll_management_data <- read_csv("data/coll_management_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "type_of_waste",
                      "waste_handed_to_collectors_RS", "waste_delivered_to_operators_RS",
                      "waste_sent_to_EU", "waste_sent_to_non_EU"),
                    "coll_management_combined.csv")
 
-df_long_management <- melt(
-  coll_management_data,
-  id.vars = c(
-    "statistical_region",
-    "type_of_waste",
-    "year"
-  ),
-  measure.vars = management_source_spec$raw,
-  variable.name = "source",
-  value.name = "total_waste_given_away"
-)
-
-df_long_management <- df_long_management |> 
+df_long_management <- coll_management_data |>
+  select(statistical_region, type_of_waste, year, all_of(management_source_spec$raw)) |>
+  pivot_longer(
+    cols = all_of(management_source_spec$raw),
+    names_to = "source",
+    values_to = "total_waste_given_away"
+  ) |>
   group_by(year, statistical_region, type_of_waste, source) |>
-  summarise(total_waste_given_away = sum(total_waste_given_away, na.rm = TRUE), .groups = "drop") |>
-  ungroup()
+  summarise(total_waste_given_away = sum(total_waste_given_away, na.rm = TRUE), .groups = "drop")
+
 ### ------------ Treatment Data ------------
-#### trt_storage_data ----
 trt_storage_data <- read_csv("data/trt_storage_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "type_of_waste",
                      "waste_stored_start_year", "waste_stored_end_year"),
                    "trt_storage_combined.csv")
-#### trt_collected_data ----
+
 trt_collected_data <- read_csv("data/trt_collected_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "type_of_waste",
                      "waste_newly_received", "untreated_waste_from_storage_start_year",
                      "waste_received_own_waste", "waste_received_from_generators",
                      "waste_received_from_collectors", "waste_received_from_treatment",
                      "waste_received_from_EU", "waste_received_from_non_EU"),
-                   "trt_collected_combined.csv") |> drop_na()
-#### trt_treatment_data ----
+                   "trt_collected_combined.csv") |>
+  drop_na()
+
 trt_treatment_data <- read_csv("data/trt_treatment_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "type_of_waste", "waste_category",
                      "treatment_process", "waste_for_processing"),
                    "trt_treatment_combined.csv") |>
   filter(!treatment_process %in% "BO")  # BO: stored or passed on without treatment
-#### trt_municipal_waste_received_data ----
+
 trt_municipal_waste_received_data <- read_csv("data/trt_municipal_waste_received_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "name_of_municipality",
                      "type_of_waste", "waste_collected_by_municipality"),
                    "trt_municipal_waste_received_combined.csv")
-#### trt_input_treatment_data ----
+
 trt_input_treatment_data <- read_csv("data/trt_input_treatment_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "type_of_waste", "mass_change"),
-                   "trt_input_treatment_combined.csv")
-
-trt_input_treatment_data <- trt_input_treatment_data |> 
+                   "trt_input_treatment_combined.csv") |>
   group_by(year, type_of_waste) |>
-  summarise(mass_change = sum(mass_change, na.rm = TRUE), .groups = "drop") |>
-  ungroup()
+  summarise(mass_change = sum(mass_change, na.rm = TRUE), .groups = "drop")
 
-#### trt_management_data ----
 trt_management_data <- read_csv("data/trt_management_combined.csv", show_col_types = FALSE) |>
   validate_columns(c("year", "statistical_region", "input_waste_name",
                      "waste_handed_to_collectors_RS", "waste_delivered_to_operators_RS",
                      "waste_sent_to_EU", "waste_sent_to_non_EU"),
                    "trt_management_combined.csv")
-#### trt_magnagement_22_23_24_data ----
+
+IN_SCOPE_EWC_CODES <- c(
+  "02 01 07", "03 01 01", "03 01 05", "03 01 99", "03 03 01", "03 03 08",
+  "15 01 01", "15 01 03", "17 02 01", "19 12 01", "19 12 07",
+  "20 01 01", "20 01 37*", "20 01 38", "20 03 07"
+)
+
+is_in_scope_code <- function(code) {
+  !is.na(code) & (code %in% IN_SCOPE_EWC_CODES | (startsWith(code, "03 01 ") & !startsWith(code, "03 01 04")))
+}
+
 trt_management_22_23_24 <- read_csv("data/trt_management_22_23_24.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "input_waste_name",
-                     "treatment_operation", "further_treatment_envisaged",
+  validate_columns(c("year", "statistical_region", "treatment_inlet_delivered_waste_code",
+                     "input_waste_name", "treatment_operation", "further_treatment_envisaged",
                      "waste_sent_to_self_storage_end_year", "waste_sent_to_collector_SI",
                      "waste_sent_to_treatment_operator", "waste_sent_to_EU_member_states",
                      "waste_sent_to_non_EU_countries", "waste_sent_to_no_further_management"),
-                   "trt_management_22_23_24.csv")
-### ------------ Overview (Combined) ------------
+                   "trt_management_22_23_24.csv") |>
+  filter(is_in_scope_code(treatment_inlet_delivered_waste_code))
 
-# Calculate totals for info boxes
-total_waste_generated <- sum(gnr_data$generated_in_the_year, na.rm = TRUE)
-total_waste_collected <- sum(coll_received_data$total_waste_collected, na.rm = TRUE)
+# Static startup summaries (treatment received)
+yearly_detailed <- trt_collected_data |>
+  group_by(year) |>
+  summarize(
+    total_waste = sum(waste_newly_received, na.rm = TRUE),
+    untreated_waste_from_storage_start_year = sum(untreated_waste_from_storage_start_year, na.rm = TRUE),
+    waste_received_own_waste = sum(waste_received_own_waste, na.rm = TRUE),
+    waste_received_from_generators = sum(waste_received_from_generators, na.rm = TRUE),
+    waste_received_from_collectors = sum(waste_received_from_collectors, na.rm = TRUE),
+    waste_received_from_treatment = sum(waste_received_from_treatment, na.rm = TRUE),
+    waste_received_from_EU = sum(waste_received_from_EU, na.rm = TRUE),
+    waste_received_from_non_EU = sum(waste_received_from_non_EU, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  # not reported in this table before 2022
+  mutate(untreated_waste_from_storage_start_year = if_else(year >= 2022, untreated_waste_from_storage_start_year, NA_real_))
+
+yearly_trt_received_long <- yearly_detailed |>
+  select(year, all_of(names(trt_received_labels))) |>
+  pivot_longer(
+    cols = all_of(names(trt_received_labels)),
+    names_to = "source",
+    values_to = "amount"
+  ) |>
+  mutate(source_label = dplyr::recode(source, !!!trt_received_labels))
+
+yearly_trt_opening_stock <- yearly_detailed |>
+  select(year, amount = untreated_waste_from_storage_start_year) |>
+  filter(!is.na(amount))
+
+region_total <- trt_collected_data |>
+  group_by(statistical_region) |>
+  summarize(total_waste = sum(waste_newly_received, na.rm = TRUE), .groups = "drop") |>
+  arrange(desc(total_waste))
+
+waste_type_total <- trt_collected_data |>
+  group_by(type_of_waste) |>
+  summarize(total_waste = sum(waste_newly_received, na.rm = TRUE), .groups = "drop") |>
+  arrange(desc(total_waste)) |>
+  mutate(waste_label = abbreviate_waste_label(type_of_waste))
+
+### ------------ Overview (Combined) ------------
+total_waste_generated      <- sum(gnr_data$generated_in_the_year, na.rm = TRUE)
+total_waste_collected      <- sum(coll_received_data$total_waste_collected, na.rm = TRUE)
 total_waste_for_processing <- sum(trt_treatment_data$waste_for_processing, na.rm = TRUE)
 
-#### combined_waste_data ----
-combined_waste_data <- gnr_data |> 
-  select(year, statistical_region, type_of_waste, waste_category, generated_in_the_year) |>
+# Coverage-consistent growth rates (P5)
+.prod_by_yr <- coll_received_data |>
+  group_by(year) |>
+  summarise(v = sum(waste_from_producers_no_record + waste_from_producers_with_record, na.rm = TRUE), .groups = "drop") |>
+  arrange(year)
+cagr_producers_16_24 <- calc_cagr(.prod_by_yr$v[1L], .prod_by_yr$v[nrow(.prod_by_yr)], diff(range(.prod_by_yr$year)))
+
+.muni_20_24 <- coll_municipal_collected_data |>
+  filter(year >= 2020) |>
+  group_by(year) |>
+  summarise(v = sum(waste_by_municipality, na.rm = TRUE), .groups = "drop") |>
+  arrange(year)
+cagr_municipal_20_24 <- calc_cagr(.muni_20_24$v[1L], .muni_20_24$v[nrow(.muni_20_24)], diff(range(.muni_20_24$year)))
+
+hazardous_wood_gnr_total <- sum(
+  gnr_data$generated_in_the_year[grepl("20 01 37\\*", gnr_data$type_of_waste)],
+  na.rm = TRUE
+)
+
+combined_waste_data <- gnr_data |>
+  select(year, statistical_region, type_of_waste, waste_category, value = generated_in_the_year) |>
+  mutate(metric = "Generated") |>
+  bind_rows(
+    coll_received_data |>
+      select(year, statistical_region, type_of_waste, waste_category, value = total_waste_collected) |>
+      mutate(metric = "Collected"),
+    trt_treatment_data |>
+      select(year, statistical_region, type_of_waste, waste_category, value = waste_for_processing) |>
+      mutate(metric = "For Processing")
+  ) |>
   filter(statistical_region != "NEOPREDELJENO") |>
-  mutate(metric = "Generated") |> 
-  rename(value = generated_in_the_year) |> 
-  bind_rows(
-    coll_received_data |> 
-      select(year, statistical_region, type_of_waste, waste_category, total_waste_collected) |> 
-      mutate(metric = "Collected") |> 
-      rename(value = total_waste_collected)
+  mutate(material_group = classify_material_group(type_of_waste))
+
+trt_inflow_decomp_data <- trt_collected_data |>
+  mutate(
+    material_group = classify_material_group(type_of_waste),
+    `Own + Generators` = waste_received_own_waste + waste_received_from_generators,
+    `From Collectors` = waste_received_from_collectors,
+    `Imports (EU + Non-EU)` = waste_received_from_EU + waste_received_from_non_EU,
+    `From Treatment (multi-step)` = waste_received_from_treatment
   ) |>
-  bind_rows(
-    trt_treatment_data |> 
-      select(year, statistical_region, type_of_waste, waste_category, waste_for_processing) |> 
-      mutate(metric = "For Processing") |> 
-      rename(value = waste_for_processing)
+  select(year, material_group, `Own + Generators`, `From Collectors`,
+         `Imports (EU + Non-EU)`, `From Treatment (multi-step)`) |>
+  pivot_longer(
+    cols = c(`Own + Generators`, `From Collectors`, `Imports (EU + Non-EU)`, `From Treatment (multi-step)`),
+    names_to = "inflow_source",
+    values_to = "amount"
   )
-
-combined_waste_data <- combined_waste_data |>
-  filter(statistical_region != "NEOPREDELJENO")
-
-
-
-#### p_combined ----
-p_combined <- combined_waste_data |>
-  group_by(year, metric) |>
-  summarise(total_value = sum(value, na.rm = TRUE), .groups = 'drop') |>
-  plot_ly(x = ~year, y = ~total_value, color = ~metric, 
-          colors = waste_colors_comb,
-          type = 'scatter', mode = 'lines+markers') |>
-  config(
-    toImageButtonOptions = list(
-      format = 'svg', # one of png, svg, jpeg, webp
-      filename = 'combined_overview',
-      # height = 1920,
-      width = 1080,
-      scale = 2
-    )
-  ) |> 
-  layout(
-    # title = "Waste Management Overview",
-    xaxis = list(title = "Year"),
-    yaxis = list(title = "Amount (tons)"),
-    hovermode = 'x unified',
-    legend = list(
-      orientation = "h",
-      x = 0.5,
-      xanchor = 'center',
-      y = 1.02
-    )
-  )
-
-#### p_sankey_category ----
-sankey_data_category <- combined_waste_data |>
-  group_by(statistical_region, waste_category, metric) |>
-  summarise(total_value = sum(value, na.rm = TRUE), .groups = 'drop') |>
-  filter(total_value > 0)
-
-regions <- unique(sankey_data_category$statistical_region)
-categories <- unique(sankey_data_category$waste_category)
-metrics <- c("Generated", "Collected", "For Processing")
-
-# Node labels
-node_labels <- c(
-  regions,                              
-  categories,                                  
-  paste(categories, "(Gen)"),                
-  paste(categories, "(Coll)"),             
-  paste(categories, "(Proc)")               
-)
-
-# Create connections
-source <- c()
-target <- c()
-value <- c()
-
-n_regions <- length(regions)
-n_categories <- length(categories)
-
-layer_x <- c(
-  regions     = 0.0,
-  categories  = 0.2,
-  generated   = 0.4,
-  collected   = 0.6,
-  processing  = 0.8
-)
-
-region_y <- if (n_regions == 1) 0.5 else seq(0.01, 0.99, length.out = n_regions)
-category_base_y <- if (n_categories == 1) 0.5 else seq(0, 1, length.out = n_categories)
-
-x_coords <- c(
-  rep(layer_x["regions"], n_regions),
-  rep(layer_x["categories"], n_categories),
-  rep(layer_x["generated"], n_categories),
-  rep(layer_x["collected"], n_categories),
-  rep(layer_x["processing"], n_categories)
-)
-
-y_coords <- c(
-  region_y,
-  category_base_y,  
-  category_base_y, 
-  category_base_y, 
-  category_base_y   
-)
-
-# Region -> Category connections
-for(i in 1:n_regions) {
-  region <- regions[i]
-  for(j in 1:n_categories) {
-    category <- categories[j]
-    
-    total_for_category <- sankey_data_category |>
-      filter(statistical_region == region, waste_category == category) |>
-      summarise(total = sum(total_value)) |>
-      pull(total)
-    
-    if(length(total_for_category) > 0 && total_for_category > 0) {
-      source <- c(source, i - 1)  # Region node
-      target <- c(target, n_regions + j - 1)  # Category node
-      value <- c(value, total_for_category)
-    }
-  }
-}
-
-# Category -> Generated connections
-for(j in 1:n_categories) {
-  category <- categories[j]
-  
-  gen_value <- sankey_data_category |>
-    filter(waste_category == category, metric == "Generated") |>
-    summarise(total = sum(total_value)) |>
-    pull(total)
-  
-  if(length(gen_value) > 0 && gen_value > 0) {
-    source <- c(source, n_regions + j - 1)  # Category node
-    target <- c(target, n_regions + n_categories + j - 1)  # Generated node
-    value <- c(value, gen_value)
-  }
-}
-
-# Generated -> Collected connections
-for(j in 1:n_categories) {
-  category <- categories[j]
-  
-  gen_value <- sankey_data_category |>
-    filter(waste_category == category, metric == "Generated") |>
-    summarise(total = sum(total_value)) |>
-    pull(total)
-  
-  coll_value <- sankey_data_category |>
-    filter(waste_category == category, metric == "Collected") |>
-    summarise(total = sum(total_value)) |>
-    pull(total)
-  
-  if(length(gen_value) > 0 && length(coll_value) > 0 && gen_value > 0 && coll_value > 0) {
-    source <- c(source, n_regions + n_categories + j - 1)  # Generated node
-    target <- c(target, n_regions + 2*n_categories + j - 1)  # Collected node
-    value <- c(value, min(gen_value, coll_value))
-  }
-}
-
-# Collected -> Processing connections
-for(j in 1:n_categories) {
-  category <- categories[j]
-  
-  coll_value <- sankey_data_category |>
-    filter(waste_category == category, metric == "Collected") |>
-    summarise(total = sum(total_value)) |>
-    pull(total)
-  
-  proc_value <- sankey_data_category |>
-    filter(waste_category == category, metric == "For Processing") |>
-    summarise(total = sum(total_value)) |>
-    pull(total)
-  
-  if(length(coll_value) > 0 && length(proc_value) > 0 && coll_value > 0 && proc_value > 0) {
-    source <- c(source, n_regions + 2*n_categories + j - 1)  # Collected node
-    target <- c(target, n_regions + 3*n_categories + j - 1)  # Processing node
-    value <- c(value, min(coll_value, proc_value))
-  }
-}
-
-p_sankey_category <- plot_ly(
-  type = "sankey",
-  node = list(
-    label = node_labels,
-    x = x_coords,
-    y = y_coords,
-    color = c(
-      rep("#708090", n_regions),           # Gray for regions
-      unname(waste_category_colors[categories]), # Category colors
-      rep("#0173B2", n_categories),        # Blue for Generated
-      rep("#DE8F05", n_categories),        # Orange for Collected  
-      rep("#029E73", n_categories)         # Green for Processing
-    ),
-    pad = 5,
-    thickness = 12,
-    line = list(color = "black", width = 0.5),
-    textposition = "middle right"
-  ),
-  link = list(
-    source = source,
-    target = target,
-    value = value,
-    color = "rgba(128, 128, 128, 0.3)"
-  )
-) |>
-  config(
-    toImageButtonOptions = list(
-      format = 'svg', # one of png, svg, jpeg, webp
-      filename = 'sankey_category',
-      # height = 1920,
-      width = 1080,
-      scale = 2
-    )
-  ) |>
-  layout(
-    # title = "Waste Flow: Region → Category → Generation → Collection → Processing",
-    font = list(size = 10)
-  )
-
-#### p_region ----
-p_region <- combined_waste_data |>
-  group_by(statistical_region, metric) |>
-  summarise(total_value = sum(value, na.rm = TRUE), .groups = 'drop') |>
-  mutate(statistical_region = fct_reorder(statistical_region, total_value, .fun = sum, .desc = T)) |>
-  plot_ly(x = ~statistical_region, y = ~total_value, color = ~metric,
-          colors = waste_colors_comb,
-          type = 'bar', orientation = 'v') |>
-  layout(# title = "Waste by Region (All Years Combined)",
-         xaxis = list(title = "Statistical Region"),
-         yaxis = list(title = "Amount (tons)"),
-         barmode = 'stack')
-
-#### p_type ----
-p_type <- combined_waste_data |>
-  group_by(type_of_waste, metric) |>
-  summarise(total_value = sum(value, na.rm = TRUE), .groups = 'drop') |>
-  group_by(type_of_waste) |>
-  mutate(total_waste = sum(total_value)) |>
-  ungroup() |>
-  arrange(desc(total_waste)) |>
-  mutate(type_of_waste = factor(type_of_waste, levels = unique(type_of_waste))) |>
-  plot_ly(y = ~type_of_waste, x = ~total_value, color = ~metric,
-          colors = c("Generated" = "#0173B2", "Collected" = "#DE8F05", "For Processing" = "#029E73"),
-          type = 'bar', orientation = 'h') |>
-  layout(# title = "Waste by Type",
-         yaxis = list(title = "Type of Waste"),
-         xaxis = list(title = "Amount (tons)"),
-         barmode = 'stack')
 
 # shinyServer ----
 shinyServer(function(input, output, session) {
-  
-  # Hidden UI elements -----
+
   observeEvent(input$sidebarItemExpanded, {
-    if(input$sidebarItemExpanded == "ANALYSIS"){
-      updateTabItems(session, "tabs", selected = "hiddenAnalysis")
+    if (identical(input$sidebarItemExpanded, "ANALYSIS")) {
+      updateTabItems(session, "sidebar", selected = "hiddenAnalysis")
     }
   })
-  
-  # Analysis tab -----
-  
-  ## ------------ OVERVIEW  ------------ 
-  
-  # infoBox regarding generation
+
+  ## ------------ OVERVIEW ------------
+  overview_filtered <- reactive({
+    sel <- input$material_filter_overview
+    if (is.null(sel) || identical(sel, "all")) {
+      combined_waste_data
+    } else {
+      combined_waste_data |> filter(as.character(material_group) == sel)
+    }
+  })
+
+  overview_inflow_filtered <- reactive({
+    sel <- input$material_filter_overview
+    if (is.null(sel) || identical(sel, "all")) {
+      trt_inflow_decomp_data
+    } else {
+      trt_inflow_decomp_data |> filter(as.character(material_group) == sel)
+    }
+  })
+
+  overview_totals <- reactive({
+    sel <- input$material_filter_overview
+    if (is.null(sel) || identical(sel, "all")) {
+      list(
+        gen      = total_waste_generated,
+        coll     = total_waste_collected,
+        proc     = total_waste_for_processing,
+        sub_gen  = "2016\u20132024",
+        sub_coll = "2016\u20132024",
+        sub_proc = "2016\u20132024"
+      )
+    } else {
+      g <- sum(gnr_data$generated_in_the_year[as.character(classify_material_group(gnr_data$type_of_waste)) == sel], na.rm = TRUE)
+      c_val <- sum(coll_received_data$total_waste_collected[as.character(classify_material_group(coll_received_data$type_of_waste)) == sel], na.rm = TRUE)
+      p_val <- sum(trt_treatment_data$waste_for_processing[as.character(classify_material_group(trt_treatment_data$type_of_waste)) == sel], na.rm = TRUE)
+      list(
+        gen      = g,
+        coll     = c_val,
+        proc     = p_val,
+        sub_gen  = paste0(fmt_pct(g, total_waste_generated), " of all generated"),
+        sub_coll = paste0(fmt_pct(c_val, total_waste_collected), " of all collected"),
+        sub_proc = paste0(fmt_pct(p_val, total_waste_for_processing), " of all processed")
+      )
+    }
+  })
+
   output$totalWasteGeneration <- renderInfoBox({
-    infoBox(
+    tots <- overview_totals()
+    metric_info_box(
       title = "Total Waste Generated",
-      value = paste(format(total_waste_generated, big.mark = ","), "tons"),
-      icon = icon("industry"),
-      color = "blue"
+      value = fmt_tons(tots$gen, 0, " t"),
+      subtitle = tots$sub_gen,
+      icon_name = "industry",
+      color = "blue",
+      width = 4
     )
   })
-  
-  # infoBox regarding collection
+
   output$totalWasteCollected <- renderInfoBox({
-    infoBox(
-      title = "Total Waste Collected", 
-      value = paste(format(total_waste_collected, big.mark = ","), "tons"),
-      icon = icon("truck"),
-      color = "orange"
+    tots <- overview_totals()
+    metric_info_box(
+      title = "Total Waste Collected",
+      value = fmt_tons(tots$coll, 0, " t"),
+      subtitle = tots$sub_coll,
+      icon_name = "truck",
+      color = "orange",
+      width = 4
     )
   })
-  
-  # infoBox regarding processing
+
   output$totalWasteForProcessing <- renderInfoBox({
-    infoBox(
+    tots <- overview_totals()
+    metric_info_box(
       title = "Total Waste for Processing",
-      value = paste(format(total_waste_for_processing, big.mark = ","), "tons"),
-      icon = icon("recycle"),
-      color = "green"
+      value = fmt_tons(tots$proc, 0, " t"),
+      subtitle = tots$sub_proc,
+      icon_name = "recycle",
+      color = "green",
+      width = 4
     )
   })
-  
-  # Total waste by year plot
+
+  output$overviewGrowthCallout <- renderUI({
+    tags$div(
+      class = "growth-strip",
+      tags$span(tags$strong("Producers 2016\u20132024: "), cagr_producers_16_24),
+      tags$span(class = "growth-sep", "\u00b7"),
+      tags$span(tags$strong("Municipal origin 2020\u20132024: "), cagr_municipal_20_24),
+      tags$span(class = "growth-sep", "\u00b7"),
+      tags$span(tags$strong("Hazardous wood (20 01 37*): "), fmt_tons(hazardous_wood_gnr_total, 1, " t"), " generated, 0 t collected or treated")
+    )
+  })
+
   output$overviewPlot <- renderPlotly({
-    p_combined
+    d <- overview_filtered()
+    if (nrow(d) == 0L) return(empty_plot())
+    d |>
+      group_by(year, metric) |>
+      summarise(total_value = sum(value, na.rm = TRUE), .groups = "drop") |>
+      mutate(metric = factor(metric, levels = c("Generated", "Collected", "For Processing"))) |>
+      plot_ly(
+        x = ~year,
+        y = ~total_value,
+        color = ~metric,
+        colors = PALETTES$metrics,
+        type = "scatter",
+        mode = "lines+markers",
+        hovertemplate = "<b>%{fullData.name}</b><br>Year: %{x}<br>%{y:,.1f} tons<extra></extra>"
+      ) |>
+      layout(hovermode = "x unified") |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "top",
+        x_title = "Year",
+        y_title = "Amount (tons)",
+        filename = "combined_overview"
+      ) |>
+      layout(yaxis = list(rangemode = "tozero"))
   })
-  
-  # Total waste by statistical_region and year plot
-  output$overviewPlotSankeyCategory <- renderPlotly({
-    p_sankey_category
+
+  output$overviewInflowDecomp <- renderPlotly({
+    d <- overview_inflow_filtered() |>
+      group_by(year, inflow_source) |>
+      summarise(amount = sum(amount, na.rm = TRUE), .groups = "drop")
+    if (nrow(d) == 0L) return(empty_plot())
+    tot <- d |>
+      group_by(year) |>
+      summarise(amount = sum(amount, na.rm = TRUE), .groups = "drop")
+    plot_stacked_with_total(
+      df = d,
+      x_col = "year",
+      y_col = "amount",
+      part_col = "inflow_source",
+      palette = PALETTES$inflow_groups,
+      total_df = tot,
+      total_name = "Total Newly Received",
+      x_title = "Year",
+      y_title = "Amount Received (tons)",
+      filename = "overview_inflow_decomposition"
+    )
   })
-  
-  # Total waste by statistical_region and year plot
+
   output$overviewPlotRegion <- renderPlotly({
-    p_region
+    d <- overview_filtered()
+    if (nrow(d) == 0L) return(empty_plot())
+    d |>
+      group_by(statistical_region, metric) |>
+      summarise(total_value = sum(value, na.rm = TRUE), .groups = "drop") |>
+      mutate(
+        statistical_region = fct_reorder(statistical_region, total_value, .fun = sum, .desc = TRUE),
+        metric = factor(metric, levels = c("Generated", "Collected", "For Processing"))
+      ) |>
+      plot_ly(
+        x = ~statistical_region,
+        y = ~total_value,
+        color = ~metric,
+        colors = PALETTES$metrics,
+        type = "bar",
+        orientation = "v",
+        hovertemplate = "<b>%{x}</b><br>%{fullData.name}: %{y:,.1f} tons<extra></extra>"
+      ) |>
+      layout(barmode = "stack") |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "top",
+        x_title = "Statistical Region",
+        y_title = "Amount (tons)",
+        filename = "overview_by_region"
+      )
   })
-  
-  # Total waste by type_of_waste and year plot
+
   output$overviewPlotType <- renderPlotly({
-    p_type
+    d <- overview_filtered()
+    if (nrow(d) == 0L) return(empty_plot())
+    d |>
+      group_by(type_of_waste, metric) |>
+      summarise(total_value = sum(value, na.rm = TRUE), .groups = "drop") |>
+      group_by(type_of_waste) |>
+      mutate(total_waste = sum(total_value)) |>
+      ungroup() |>
+      arrange(total_waste) |>
+      mutate(
+        waste_label = abbreviate_waste_label(type_of_waste),
+        waste_label = factor(waste_label, levels = unique(waste_label)),
+        metric = factor(metric, levels = c("Generated", "Collected", "For Processing"))
+      ) |>
+      plot_ly(
+        y = ~waste_label,
+        x = ~total_value,
+        color = ~metric,
+        colors = PALETTES$metrics,
+        customdata = ~type_of_waste,
+        hovertemplate = "<b>%{customdata}</b><br>%{fullData.name}: %{x:,.1f} tons<extra></extra>",
+        type = "bar",
+        orientation = "h"
+      ) |>
+      layout(barmode = "stack") |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = "top",
+        x_title = "Amount (tons)",
+        y_title = "Type of Waste",
+        y_format = NULL,
+        x_format = ",.0f",
+        filename = "overview_by_type"
+      )
   })
-  
+
   ## ------------ GENERATION ------------
-  
-  
-  # TO-DO: Add overlay of the three "per year basis" plots
-  
-  
-  # infoBox for total waste generated 
   output$totalWasteGenerated <- renderInfoBox({
-    infoBox(
-      "Total Waste Generated",
-      paste(format(total_waste, big.mark = ","), " tons"),
-      icon = icon("trash"),
-      color = "blue"
+    metric_info_box(
+      title = "Total Waste Generated",
+      value = fmt_tons(total_waste_generated, 0, " t"),
+      subtitle = "2016-2024",
+      icon_name = "trash",
+      color = "blue",
+      width = 3
     )
   })
-  
-  # infoBox for total waste treated by the original generator
-  output$totalTreatedByProducer <- renderInfoBox({
-    infoBox(
-      "Total Waste Treated by Producer",
-      paste(format(total_treated_by_producer, big.mark = ","), " tons"),
-      icon = icon("recycle"),
-      color = "green"
-    )
-  })
-  
-  # infoBox for total waste transferred for treatment in RS
+
   output$totalTransferredRS <- renderInfoBox({
-    infoBox(
-      "Total Waste Transferred for Treatment in RS",
-      paste(format(total_transferred_RS, big.mark = ","), " tons"),
-      icon = icon("truck"),
-      color = "purple"
+    metric_info_box(
+      title = "Transferred for Treatment (RS)",
+      value = fmt_tons(total_transferred_RS, 0, " t"),
+      subtitle = paste0(fmt_pct(total_transferred_RS, total_waste_generated), " of generated"),
+      icon_name = "truck",
+      color = "purple",
+      width = 3
     )
   })
-  
-  # infoBox for total waste sent to EU
+
+  output$totalTreatedByProducer <- renderInfoBox({
+    metric_info_box(
+      title = "Treated by Producer",
+      value = fmt_tons(total_treated_by_producer, 0, " t"),
+      subtitle = paste0(fmt_pct(total_treated_by_producer, total_waste_generated), " of generated"),
+      icon_name = "recycle",
+      color = "green",
+      width = 3
+    )
+  })
+
   output$totalSentEU <- renderInfoBox({
-    infoBox(
-      "Total Waste Sent to EU",
-      paste(format(total_sent_EU, big.mark = ","), " tons"),
-      icon = icon("plane"),
-      color = "yellow"
+    metric_info_box(
+      title = "Sent to EU",
+      value = fmt_tons(total_sent_EU, 0, " t"),
+      subtitle = paste0(
+        fmt_pct(total_sent_EU, total_waste_generated), " of generated | ",
+        fmt_tons(total_sent_outside_EU, 0, " t"), " outside EU"
+      ),
+      icon_name = "plane",
+      color = "yellow",
+      width = 3
     )
   })
-  
-  # infoBox for total waste sent outside of EU
-  output$totalSentOutsideEU <- renderInfoBox({
-    infoBox(
-      "Total Waste Sent Outside of EU",
-      paste(format(total_sent_outside_EU, big.mark = ","), " tons"),
-      icon = icon("globe"),
-      color = "red"
-    )
-  })
-  
-  # Combined waste management plot
+
   output$combinedWastePlot <- renderPlotly({
     combined_data <- gnr_data |>
       group_by(year) |>
       summarize(
-        total_generated_waste = sum(generated_in_the_year, na.rm = TRUE),
-        total_waste_transferred = sum(waste_transferred_for_treatment_in_RS, na.rm = TRUE),
-        total_waste_stored_start = sum(temporarily_stored_start_year, na.rm = TRUE),
-        total_waste_stored_end = sum(temporarily_stored_end_year, na.rm = TRUE),
+        `Generated` = sum(generated_in_the_year, na.rm = TRUE),
+        `Transferred (RS)` = sum(waste_transferred_for_treatment_in_RS, na.rm = TRUE),
         .groups = "drop"
+      ) |>
+      pivot_longer(
+        cols = c("Generated", "Transferred (RS)"),
+        names_to = "series",
+        values_to = "amount"
       )
-    
-    plot_ly(data = combined_data, x = ~year) |>
-      add_trace(
-        y = ~total_generated_waste,
-        name = "Total Generated Waste",
-        type = 'scatter',
-        mode = 'lines+markers',
-        line = list(color = '#009E73')
-      ) |>
-      add_trace(
-        y = ~total_waste_transferred,
-        name = "Waste Transferred",
-        type = 'scatter',
-        mode = 'lines+markers',
-        line = list(color = '#F0E442')
-      ) |>
-      add_trace(
-        y = ~total_waste_stored_start,
-        name = "Waste Stored at Start of Year",
-        type = 'scatter',
-        mode = 'lines+markers',
-        line = list(color = '#1f77b4')
-      ) |>
-      add_trace(
-        y = ~total_waste_stored_end,
-        name = "Waste Stored at End of Year",
-        type = 'scatter',
-        mode = 'lines+markers',
-        line = list(color = '#ff7f0e')
-      ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'gnr_total_waste_combined_year',
-          # height = 1920,
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(
-        # title = "Combined Waste Management Metrics Over Time",
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount (tons)", autorange = TRUE),
-        hovermode = "x unified",
-        legend = list(
-          orientation = "h",
-          x = 0.5,
-          xanchor = 'center',
-          y = 1.02
-        )
-      )
+
+    plot_multi_lines(
+      df = combined_data,
+      x_col = "year",
+      y_col = "amount",
+      group_col = "series",
+      colors = PALETTES$generation_combined[c("Generated", "Transferred (RS)")],
+      y_title = "Amount (tons)",
+      filename = "gnr_total_waste_combined_year",
+      legend_position = "top"
+    )
   })
-  
-  # Waste by region and year plot
-  output$wasteByRegionYear <- renderPlotly({
-    # Summarize the total generated waste by region and year
-    waste_by_region_year <- gnr_data |>
-      group_by(statistical_region, year) |>
-      summarize(total_generated_waste = sum(generated_in_the_year, na.rm = TRUE),
-                .groups = "drop") |>
-      ungroup()
-    
-    p <- plot_ly() |>
-      add_trace(
-        data = waste_by_region_year,
-        x = ~year,
-        y = ~total_generated_waste,
-        color = ~statistical_region,
-        colors = region_colors,
-        type = 'scatter',
-        mode = 'lines+markers'
-      ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'gnr_waste_by_region_year',
-          height = 600,
-          width = NULL,
-          scale = 3)
-      ) |> 
-      layout(
-        # title = "Total Waste Generation by Region and Year",
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Total Generated Waste (tons)", autorange = TRUE),
-        hovermode = "x"
-      )
-    
-    return(p)
-  })
-  
-  # Waste by type and year plot
-  output$wasteByTypeYear <- renderPlotly({
-    # Summarize the total generated waste by type and year
-    waste_by_type_year <- gnr_data |>
-      group_by(type_of_waste, year) |>
-      summarize(total_generated_waste = sum(generated_in_the_year, na.rm = TRUE),
-                .groups = "drop") |>
-      ungroup()
-    
-    plot_ly() |>
-      add_trace(
-        data = waste_by_type_year,
-        x = ~year,
-        y = ~total_generated_waste,
-        color = ~type_of_waste,
-        colors = waste_colors,
-        type = 'scatter',
-        mode = 'lines+markers'
-      ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'gnr_waste_by_type_year',
-          # height = 1920,
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Total Generated Waste (tons)", autorange = TRUE),
-        hovermode = "x"
-      )
-  })
-  
-  # Waste by category and year plot
+
   output$wasteCategoryPlot <- renderPlotly({
-    if (input$plot_selection_waste_category == "line") {
-      waste_by_type_year <- gnr_data |>
+    if (identical(input$plot_selection_waste_category, "Annual Trend")) {
+      d <- gnr_data |>
         group_by(waste_category, year) |>
-        summarize(total_generated_waste = sum(generated_in_the_year, na.rm = TRUE),
-                  .groups = "drop") |>
-        ungroup()
-      
-      plot_ly() |>
-        add_trace(
-          data = waste_by_type_year,
-          x = ~year,
-          y = ~total_generated_waste,
-          color = ~waste_category,
-          colors = waste_category_colors,
-          type = 'scatter',
-          mode = 'lines+markers'
-        ) |>
-        config(
-          toImageButtonOptions = list(
-            format = 'svg', # one of png, svg, jpeg, webp
-            filename = 'gnr_waste_by_category_total_line',
-            width = 1080,
-            scale = 2)
-        ) |> 
-        layout(
-          xaxis = list(title = "Year", autorange = TRUE),
-          yaxis = list(title = "Total Generated Waste (tons)", autorange = TRUE),
-          hovermode = "x"
-        )
+        summarize(total_generated = sum(generated_in_the_year, na.rm = TRUE), .groups = "drop")
+
+      plot_focus_lines(
+        df = d,
+        x_col = "year",
+        y_col = "total_generated",
+        group_col = "waste_category",
+        colors = waste_category_colors,
+        top_n = 6L,
+        x_title = "Year",
+        y_title = "Generated Waste (tons)",
+        filename = "gnr_waste_by_category_trend"
+      )
     } else {
-      waste_by_category_total <- gnr_data |>
+      d <- gnr_data |>
         group_by(waste_category) |>
-        summarize(total_generated_waste = sum(generated_in_the_year, na.rm = TRUE),
-                  .groups = "drop") |>
-        arrange(total_generated_waste)
-      
-      plot_ly(
-        data = waste_by_category_total,
-        labels = ~waste_category,
-        values = ~total_generated_waste,
-        type = 'pie',
-        sort = FALSE,
-        direction = "clockwise",
-        marker = list(
-          colors = waste_category_colors[waste_by_category_total$waste_category],
-          line = list(color = 'black', width = 0.6)  
-        ),
-        textinfo = 'label+percent',
-        textposition = 'auto',
-        hovertemplate = paste0(
-          '<b>%{label}</b><br>',
-          'Total Waste: %{value:,.0f} tons<br>',
-          'Percentage: %{percent}<br>',
-          '<extra></extra>'
-        )
-      ) |>
-        config(
-          toImageButtonOptions = list(
-            format = 'svg', # one of png, svg, jpeg, webp
-            filename = 'gnr_waste_by_category_total_pie',
-            width = 1080,
-            scale = 2)
-        ) |> 
-        layout(
-          title = list(
-            # text = "Total Waste Generation by Category",
-            font = list(size = 16)
-          ),
-          showlegend = TRUE,
-          legend = list(
-            orientation = "v",
-            x = 1,
-            y = 0.6,
-            font = list(size = 10) 
-          ),
-          margin = list(l = 20, r = 120, t = 100)
-        )
+        summarize(total_generated = sum(generated_in_the_year, na.rm = TRUE), .groups = "drop")
+
+      plot_ranked_bar(
+        df = d,
+        label_col = "waste_category",
+        value_col = "total_generated",
+        x_title = "Total Generated Waste (tons)",
+        accent = unname(PALETTES$generation_combined[["Generated"]]),
+        filename = "gnr_waste_by_category_ranked"
+      )
     }
   })
-  
-  # Waste transferred by year plot
-  output$wasteTransferred <- renderPlotly({
-    # Summarize the total waste transferred by year
-    waste_transferred <- gnr_data |>
-      group_by(year) |>
-      summarize(total_sent = sum(waste_transferred_for_treatment_in_RS, na.rm = TRUE),
-                .groups = "drop")
-    
-    plot_ly(
-      waste_transferred,
-      x = ~year,
-      y = ~total_sent,
-      type = 'scatter',
-      mode = 'lines+markers'
-    ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'gnr_total_waste_transferred_by_year',
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount Transferred (tons)", autorange = TRUE),
-        hovermode = "x"
+
+  output$generationBreakdownPlot <- renderPlotly({
+    if (identical(input$gen_breakdown_dim, "type")) {
+      d <- gnr_data |>
+        group_by(type_of_waste, year) |>
+        summarize(amount = sum(generated_in_the_year, na.rm = TRUE), .groups = "drop") |>
+        mutate(waste_label = abbreviate_waste_label(type_of_waste))
+
+      plot_focus_lines(
+        df = d,
+        x_col = "year",
+        y_col = "amount",
+        group_col = "waste_label",
+        colors = waste_colors_abbr,
+        full_label_col = "type_of_waste",
+        top_n = 5L,
+        x_title = "Year",
+        y_title = "Generated Waste (tons)",
+        filename = "gnr_waste_by_type_year"
       )
-  })
-  
-  # Waste transferred by region and year plot
-  output$wasteTransferredByRegionYear <- renderPlotly({
-    # Summarize the total waste transferred by region and year
-    waste_transferred_by_region_year <- gnr_data |>
-      group_by(statistical_region, year) |>
-      summarize(total_sent = sum(waste_transferred_for_treatment_in_RS, na.rm = TRUE),
-                .groups = "drop") |>
-      ungroup()
-    
-    plot_ly(
-      waste_transferred_by_region_year,
-      x = ~year,
-      y = ~total_sent,
-      color = ~statistical_region,
-      colors = region_colors,
-      type = 'scatter',
-      mode = 'lines+markers'
-    ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'gnr_waste_transferred_by_region_year',
-          # height = 1920,
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount Transferred (tons)", autorange = TRUE),
-        hovermode = "x"
+    } else {
+      d <- gnr_data |>
+        group_by(statistical_region, year) |>
+        summarize(amount = sum(generated_in_the_year, na.rm = TRUE), .groups = "drop")
+
+      plot_focus_lines(
+        df = d,
+        x_col = "year",
+        y_col = "amount",
+        group_col = "statistical_region",
+        colors = region_colors,
+        top_n = 5L,
+        x_title = "Year",
+        y_title = "Generated Waste (tons)",
+        filename = "gnr_waste_by_region_year"
       )
+    }
   })
-  
-  # Waste transferred by type and year plot
-  output$wasteTransferredByTypeYear <- renderPlotly({
-    waste_transferred_by_type_year <- gnr_data |>
-      group_by(type_of_waste, year) |>
-      summarize(total_sent = sum(waste_transferred_for_treatment_in_RS, na.rm = TRUE),
-                .groups = "drop") |>
-      ungroup()
-    
-    plot_ly(
-      waste_transferred_by_type_year,
-      x = ~year,
-      y = ~total_sent,
-      color = ~type_of_waste,
-      colors = waste_colors,
-      type = 'scatter',
-      mode = 'lines+markers'
-    ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'gnr_waste_transferred_by_type_year',
-          width = 1080,
-          scale = 2)
-      ) |>
-      layout(
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount Transferred (tons)", autorange = TRUE),
-        hovermode = "x"
+
+  output$transferredExplorerPlot <- renderPlotly({
+    dim_choice <- if (is.null(input$gen_transferred_dim)) "total" else input$gen_transferred_dim
+
+    if (dim_choice == "region") {
+      d <- gnr_data |>
+        group_by(statistical_region, year) |>
+        summarize(amount = sum(waste_transferred_for_treatment_in_RS, na.rm = TRUE), .groups = "drop")
+
+      plot_focus_lines(
+        df = d,
+        x_col = "year",
+        y_col = "amount",
+        group_col = "statistical_region",
+        colors = region_colors,
+        top_n = 5L,
+        x_title = "Year",
+        y_title = "Amount Transferred (tons)",
+        filename = "gnr_waste_transferred_by_region_year"
       )
+    } else if (dim_choice == "type") {
+      d <- gnr_data |>
+        group_by(type_of_waste, year) |>
+        summarize(amount = sum(waste_transferred_for_treatment_in_RS, na.rm = TRUE), .groups = "drop") |>
+        mutate(waste_label = abbreviate_waste_label(type_of_waste))
+
+      plot_focus_lines(
+        df = d,
+        x_col = "year",
+        y_col = "amount",
+        group_col = "waste_label",
+        colors = waste_colors_abbr,
+        full_label_col = "type_of_waste",
+        top_n = 5L,
+        x_title = "Year",
+        y_title = "Amount Transferred (tons)",
+        filename = "gnr_waste_transferred_by_type_year"
+      )
+    } else {
+      d <- gnr_data |>
+        group_by(year) |>
+        summarize(amount = sum(waste_transferred_for_treatment_in_RS, na.rm = TRUE), .groups = "drop")
+
+      plot_single_line(
+        df = d,
+        x_col = "year",
+        y_col = "amount",
+        color = unname(PALETTES$generation_combined[["Transferred (RS)"]]),
+        name = "Transferred (RS)",
+        y_title = "Amount Transferred (tons)",
+        filename = "gnr_total_waste_transferred_by_year"
+      )
+    }
   })
-  
-  # Waste stored at the start and end of the year plot
+
   output$wasteStorage <- renderPlotly({
     waste_start_end <- gnr_data |>
       group_by(year) |>
       summarize(
-        stored_start = sum(temporarily_stored_start_year, na.rm = TRUE),
-        stored_end = sum(temporarily_stored_end_year, na.rm = TRUE),
+        start_of_year = sum(temporarily_stored_start_year, na.rm = TRUE),
+        end_of_year = sum(temporarily_stored_end_year, na.rm = TRUE),
         .groups = "drop"
       )
-    
-    plot_ly(waste_start_end, x = ~year) |>
-      add_trace(
-        y = ~stored_start,
-        type = 'scatter',
-        mode = 'lines+markers',
-        name = 'Start of Year',
-        line = list(color = '#1f77b4', width = 3),
-        marker = list(size = 8)
-      ) |>
-      add_trace(
-        y = ~stored_end,
-        type = 'scatter',
-        mode = 'lines+markers',
-        name = 'End of Year',
-        line = list(color = '#ff7f0e', width = 3),
-        marker = list(size = 8)
-      ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg',
-          filename = 'gnr_waste_start_end_comparison',
-          width = 1080,
-          scale = 2
-        )
-      ) |>
-      layout(
-        # title = "Temporarily Stored Waste: Start vs End of Year",
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
-        hovermode = "x unified",
-        legend = list(
-          orientation = "h",
-          x = 0.5,
-          xanchor = 'center',
-          y = 1.02
-        )
-      )
-  })
-  
-  # Waste stored at the end of the year plot
-  output$wasteStoredEndYear <- renderPlotly({
-    waste_stored_at_the_end_year <- gnr_data |>
-      group_by(year) |>
-      summarize(total_stored = sum(temporarily_stored_end_year, na.rm = TRUE),
-                .groups = "drop")
-    
-    plot_ly(
-      waste_stored_at_the_end_year,
-      x = ~ year,
-      y = ~ total_stored,
-      type = 'scatter',
-      mode = 'lines+markers'
-    ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'gnr_waste_stored_end_year',
-          # height = 1920,
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
-        hovermode = "x"
-      )
-    
-  })
-  
-  # Waste stored at the end of the year by region plot
-  output$wasteStoredEndYearByRegionYear <- renderPlotly({
-    # Summarize the total waste stored by region and year
-    waste_stored_at_the_end_year_by_region <- gnr_data |>
-      group_by(statistical_region, year) |>
-      summarize(total_stored = sum(temporarily_stored_end_year, na.rm = TRUE),
-                .groups = "drop") |>
-      ungroup()
-    
-    
-    plot_ly(
-      waste_stored_at_the_end_year_by_region,
-      x = ~ year,
-      y = ~ total_stored,
-      color = ~ statistical_region,
-      colors = region_colors,
-      type = 'scatter',
-      mode = 'lines+markers'
-    ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'gnr_waste_stored_end_by_region_year',
-          # height = 1920,
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(
-        xaxis = list(
-          title = "Year",
-          tickangle = 45,
-          tickmode = "array",
-          ticktext = unique(waste_stored_at_the_end_year_by_region$year),
-          tickvals = unique(waste_stored_at_the_end_year_by_region$year)
-        ),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
-        hovermode = "x"
-      )
-    
-  })
-  
-  # Waste stored at the end of the year by type plot
-  output$wasteStoredEndYearByTypeYear <- renderPlotly({
-    # Summarize the total waste stored by type of waste and year
-    waste_stored_at_the_end_year_by_type <- gnr_data |>
-      group_by(type_of_waste, year) |>
-      summarize(total_stored = sum(temporarily_stored_end_year, na.rm = TRUE),
-                .groups = "drop") |>
-      ungroup()
-    
-    plot_ly(
-      waste_stored_at_the_end_year_by_type,
-      x = ~ year,
-      y = ~ total_stored,
-      color = ~ type_of_waste,
-      colors = waste_colors,
-      type = 'scatter',
-      mode = 'lines+markers'
-    ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'gnr_waste_stored_end_by_type_year',
-          # height = 1920,
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(
-        xaxis = list(
-          title = "Year",
-          tickangle = 45,
-          tickmode = "array",
-          ticktext = unique(waste_stored_at_the_end_year_by_type$year),
-          tickvals = unique(waste_stored_at_the_end_year_by_type$year)
-        ),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
-        hovermode = "x"
-      )
-    
-  })
-  
-  # Waste stored at the start of the year plot
-  output$wasteStoredStartYear <- renderPlotly({
-    # Summarize the total waste stored by year
-    waste_stored_at_the_start_year <- gnr_data |>
-      group_by(year) |>
-      summarize(total_stored = sum(temporarily_stored_start_year, na.rm = TRUE),
-                .groups = "drop")
-    
-    plot_ly(
-      waste_stored_at_the_start_year,
-      x = ~ year,
-      y = ~ total_stored,
-      type = 'scatter',
-      mode = 'lines+markers'
-    ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'gnr_waste_stored_start_year',
-          # height = 1920,
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
-        hovermode = "x"
-      )
-    
-  })
-  
-  # Waste stored at the start of the year by region plot
-  output$wasteStoredStartYearByRegionYear <- renderPlotly({
-    # Summarize the total waste stored by region and year
-    waste_stored_at_the_start_year_by_region <- gnr_data |>
-      group_by(statistical_region, year) |>
-      summarize(total_stored = sum(temporarily_stored_start_year, na.rm = TRUE),
-                .groups = "drop") |>
-      ungroup()
-    
-    
-    plot_ly(
-      waste_stored_at_the_start_year_by_region,
-      x = ~ year,
-      y = ~ total_stored,
-      color = ~ statistical_region,
-      colors = region_colors,
-      type = 'scatter',
-      mode = 'lines+markers'
-    ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'gnr_waste_stored_start_by_region_year',
-          # height = 1920,
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(
-        xaxis = list(
-          title = "Year",
-          tickangle = 45,
-          tickmode = "array",
-          ticktext = unique(waste_stored_at_the_start_year_by_region$year),
-          tickvals = unique(waste_stored_at_the_start_year_by_region$year)
-        ),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
-        hovermode = "x"
-      )
-    
-  })
-  
-  # Waste stored at the start of the year by type plot
-  output$wasteStoredStartYearByTypeYear <- renderPlotly({
-    # Summarize the total waste stored by type of waste and year
-    waste_stored_at_the_start_year_by_type <- gnr_data |>
-      group_by(type_of_waste, year) |>
-      summarize(total_stored = sum(temporarily_stored_start_year, na.rm = TRUE),
-                .groups = "drop") |>
-      ungroup()
-    
-    plot_ly(
-      waste_stored_at_the_start_year_by_type,
-      x = ~ year,
-      y = ~ total_stored,
-      color = ~ type_of_waste,
-      colors = waste_colors,
-      type = 'scatter',
-      mode = 'lines+markers'
-    ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'gnr_waste_stored_start_by_type_year',
-          # height = 1920,
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(
-        xaxis = list(
-          title = "Year",
-          tickangle = 45,
-          tickmode = "array",
-          ticktext = unique(waste_stored_at_the_start_year_by_type$year),
-          tickvals = unique(waste_stored_at_the_start_year_by_type$year)
-        ),
-        yaxis = list(title = "Amount Stored (tons)", autorange = TRUE),
-        hovermode = "x"
-      )
-    
-  })
-  
-  ## ------------ COLLECTION ------------
-  
-  ### Storage ----
-  
-  observe({
-    updateSelectizeInput(
-      session,
-      "region_selection_coll_storage",
-      choices = coll_storage_data$statistical_region,
-      selected = coll_storage_data$statistical_region[1],
-      options = list(
-        placeholder = "Select a region",
-        plugins = list("remove_button")
-      ),
-    )
-    updateSelectizeInput(
-      session,
-      "type_of_waste_selection_coll_storage",
-      choices = coll_storage_data$type_of_waste,
-      selected = coll_storage_data$type_of_waste[1],
-      options = list(
-        placeholder = "Select a type",
-        plugins = list("remove_button")
-      ),
+
+    plot_storage_dumbbell(
+      df = waste_start_end,
+      year_col = "year",
+      start_col = "start_of_year",
+      end_col = "end_of_year",
+      x_title = "Year",
+      y_title = "Amount Stored (tons)",
+      filename = "gnr_waste_start_end_comparison"
     )
   })
 
-  # Dynamic year range: collection storage -----
+  output$storageBreakdownPlot <- renderPlotly({
+    pt <- if (is.null(input$gen_storage_point)) "end" else input$gen_storage_point
+    dim_choice <- if (is.null(input$gen_storage_dim)) "region" else input$gen_storage_dim
+    val_col <- if (pt == "start") "temporarily_stored_start_year" else "temporarily_stored_end_year"
+    pt_lbl <- if (pt == "start") "Start of Year" else "End of Year"
+
+    if (dim_choice == "total") {
+      d <- gnr_data |>
+        group_by(year) |>
+        summarize(amount = sum(.data[[val_col]], na.rm = TRUE), .groups = "drop")
+
+      plot_single_line(
+        df = d,
+        x_col = "year",
+        y_col = "amount",
+        color = unname(PALETTES$storage[[pt_lbl]]),
+        name = paste0("Stored (", pt_lbl, ")"),
+        y_title = "Amount Stored (tons)",
+        filename = paste0("gnr_waste_stored_", pt, "_total")
+      )
+    } else if (dim_choice == "type") {
+      d <- gnr_data |>
+        group_by(type_of_waste, year) |>
+        summarize(amount = sum(.data[[val_col]], na.rm = TRUE), .groups = "drop") |>
+        mutate(waste_label = abbreviate_waste_label(type_of_waste))
+
+      plot_focus_lines(
+        df = d,
+        x_col = "year",
+        y_col = "amount",
+        group_col = "waste_label",
+        colors = waste_colors_abbr,
+        full_label_col = "type_of_waste",
+        top_n = 5L,
+        x_title = "Year",
+        y_title = "Amount Stored (tons)",
+        filename = paste0("gnr_waste_stored_", pt, "_by_type")
+      )
+    } else {
+      d <- gnr_data |>
+        group_by(statistical_region, year) |>
+        summarize(amount = sum(.data[[val_col]], na.rm = TRUE), .groups = "drop")
+
+      plot_focus_lines(
+        df = d,
+        x_col = "year",
+        y_col = "amount",
+        group_col = "statistical_region",
+        colors = region_colors,
+        top_n = 5L,
+        x_title = "Year",
+        y_title = "Amount Stored (tons)",
+        filename = paste0("gnr_waste_stored_", pt, "_by_region")
+      )
+    }
+  })
+
+  ## ------------ COLLECTION ------------
+  ### Storage ----
   observe({
     yrs <- range(coll_storage_data$year, na.rm = TRUE)
     updateSliderInput(session, "year_selection_coll_storage",
                       min = yrs[1], max = yrs[2], value = yrs)
+    updateSelectizeInput(
+      session,
+      "region_selection_coll_storage",
+      choices = sort(unique(na.omit(coll_storage_data$statistical_region))),
+      selected = NULL
+    )
+    updateSelectizeInput(
+      session,
+      "type_of_waste_selection_coll_storage",
+      choices = sort(unique(na.omit(coll_storage_data$type_of_waste))),
+      selected = NULL
+    )
   })
-  
-  # Render the selected plot based on user input
+
   output$selectedPlot1 <- renderPlotly({
-    filtered_data <- coll_storage_data |> 
-      filter(statistical_region %in% input$region_selection_coll_storage & 
-               type_of_waste %in% input$type_of_waste_selection_coll_storage &
-               year >= input$year_selection_coll_storage[1] & year <= input$year_selection_coll_storage[2])
-    
-    if(nrow(filtered_data) == 0) {
-      return(plotly::plot_ly() |> 
-               plotly::add_text(text = "No data available for selected filters", 
-                                x = 0.5, y = 0.5, showlegend = FALSE))
+    yr <- input$year_selection_coll_storage
+    if (length(yr) != 2L || any(is.na(yr))) {
+      return(empty_plot())
     }
-    
+
+    filtered_data <- coll_storage_data |>
+      filter(year >= yr[1], year <= yr[2])
+
+    if (length(input$region_selection_coll_storage) > 0L) {
+      filtered_data <- filtered_data |>
+        filter(statistical_region %in% input$region_selection_coll_storage)
+    }
+    if (length(input$type_of_waste_selection_coll_storage) > 0L) {
+      filtered_data <- filtered_data |>
+        filter(type_of_waste %in% input$type_of_waste_selection_coll_storage)
+    }
+
+    if (nrow(filtered_data) == 0L) {
+      return(empty_plot())
+    }
+
     yearly_data <- filtered_data |>
       group_by(year) |>
       summarize(
-        total_start = sum(waste_stored_start_year, na.rm = TRUE),
-        total_end = sum(waste_stored_end_year, na.rm = TRUE),
+        start_of_year = sum(waste_stored_start_year, na.rm = TRUE),
+        end_of_year = sum(waste_stored_end_year, na.rm = TRUE),
         .groups = "drop"
       ) |>
-      arrange(year) |> 
-      filter(!is.na(year), is.finite(year))
-    
-    t <- ggplot(yearly_data, aes(x = year)) +
-      geom_point(aes(y = total_start, color = "Start of Year")) +
-      geom_point(aes(y = total_end, color = "End of Year")) +
-      geom_line(aes(y = total_start, color = "Start of Year", group = 1)) +
-      geom_line(aes(y = total_end, color = "End of Year", group = 1)) +
-      scale_color_manual(values = c("Start of Year" = "#1f77b4", "End of Year" = "#ff7f0e")) +
-      scale_x_continuous(
-        "year", 
-        labels = yearly_data$year, 
-        breaks = yearly_data$year) +  
-      labs(y = "Waste Amount (tons)", color = "Period") + 
-      theme_minimal() +
-      theme(axis.text.x = element_text(angle = 45, hjust = 1)) 
-    
-    ggplotly(t) |> 
-      config(
-        toImageButtonOptions = list(
-          format = 'svg',
-          filename = 'coll_storage_year_start_end',
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(xaxis = list(autorange = TRUE), yaxis = list(autorange = TRUE))
+      filter(!is.na(year), is.finite(year)) |>
+      arrange(year)
+
+    plot_storage_dumbbell(
+      df = yearly_data,
+      year_col = "year",
+      start_col = "start_of_year",
+      end_col = "end_of_year",
+      x_title = "Year",
+      y_title = "Waste Amount (tons)",
+      filename = "coll_storage_year_start_end"
+    )
   })
-  
+
   ### Received ----
-  
-  #### infoBox for total waste received
-  output$totalReceivedWaste <- renderInfoBox({
-    infoBox(
-      "Total Waste Received",
-      paste(format(total_waste_collected, big.mark = ","), " tons"),
-      icon = icon("trash"),
-      color = "purple"
-    )
-  })
-  
-  #### infoBox for highest waste producing region
-  output$highestWasteProducingRegion <- renderInfoBox({
-    infoBox(
-      "Highest Waste Producing Region",
-      highest_region,
-      icon = icon("globe"),
-      color = "red"
-    )
-  })
-  
-  #### infoBox for waste from producers no record
   output$totalWasteFromProducersNoRecord <- renderInfoBox({
-    infoBox(
-      "Waste from Producers no Record",
-      paste(format(waste_from_producers_no_record, big.mark = ","), " tons"),
-      icon = icon("truck"),
-      color = "green",  # Use a predefined color class for default styling
-      fill = FALSE
+    metric_info_box(
+      title = "From Producers (No Record)",
+      value = fmt_tons(waste_from_producers_no_record, 0, " t"),
+      subtitle = paste0(fmt_pct(waste_from_producers_no_record, total_waste_collected), " of total received"),
+      icon_name = "truck",
+      color = "yellow",
+      width = 3
     )
   })
-  
-  #### infoBox for waste from producers with record
+
   output$totalWasteFromProducers <- renderInfoBox({
-    infoBox(
-      "Waste from Producers with Record",
-      paste(format(waste_from_producers_with_record, big.mark = ","), " tons"),
-      icon = icon("truck"),
-      color = "green",  # Use a predefined color class for default styling
-      fill = FALSE
+    metric_info_box(
+      title = "From Producers (With Record)",
+      value = fmt_tons(waste_from_producers_with_record, 0, " t"),
+      subtitle = paste0(fmt_pct(waste_from_producers_with_record, total_waste_collected), " of total received"),
+      icon_name = "truck",
+      color = "aqua",
+      width = 3
     )
   })
-  
-  #### infoBox for waste from collectors in RS
+
   output$totalWasteFromCollectors <- renderInfoBox({
-    infoBox(
-      "Waste from Collectors in RS",
-      paste(format(waste_from_collectors_RS, big.mark = ","), " tons"),
-      icon = icon("truck"),
-      color = "blue",  # Use a predefined color class for default styling
-      fill = FALSE
+    metric_info_box(
+      title = "From Collectors (RS)",
+      value = fmt_tons(waste_from_collectors_RS, 0, " t"),
+      subtitle = paste0(fmt_pct(waste_from_collectors_RS, total_waste_collected), " of total received"),
+      icon_name = "truck",
+      color = "green",
+      width = 3
     )
   })
-  
-  #### infoBox for waste from processors in RS
+
   output$totalWasteFromProcessors <- renderInfoBox({
-    infoBox(
-      "Waste from Processors in RS",
-      paste(format(waste_from_processors_RS, big.mark = ","), " tons"),
-      icon = icon("truck"),
-      color = "blue",  # Use a predefined color class for default styling
-      fill = FALSE
+    metric_info_box(
+      title = "From Processors (RS)",
+      value = fmt_tons(waste_from_processors_RS, 0, " t"),
+      subtitle = paste0(fmt_pct(waste_from_processors_RS, total_waste_collected), " of total received"),
+      icon_name = "truck",
+      color = "purple",
+      width = 3
     )
   })
-  
+
   output$totalWasteReceivedByYear <- renderPlotly({
-    t <- ggplot(yearly_data_received, aes(x = year)) +
-      geom_point(aes(y = total_collected, color = "Total Received")) +
-      geom_line(aes(y = total_collected, color = "Total Received")) +
-      geom_point(aes(y = from_producers_no_record, color = "From Producers (No Record)")) +
-      geom_line(aes(y = from_producers_no_record, color = "From Producers (No Record)")) +
-      geom_point(aes(y = from_producers_with_record, color = "From Producers (With Record)")) +
-      geom_line(aes(y = from_producers_with_record, color = "From Producers (With Record)")) +
-      geom_point(aes(y = from_collectors_RS, color = "From Collectors (RS)")) +
-      geom_line(aes(y = from_collectors_RS, color = "From Collectors (RS)")) +
-      geom_point(aes(y = from_processors_RS, color = "From Processors (RS)")) +
-      geom_line(aes(y = from_processors_RS, color = "From Processors (RS)")) +
-      scale_color_manual(values = received_trend_colors) +
-      labs(
-        y = "Waste Received",
-        color = "Source"
-      ) +
-      theme_minimal() +
-      theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
-      scale_x_continuous(breaks = unique(yearly_data_received$year)) +
-      scale_y_continuous(labels = label_number(scale = 1e-3, suffix = "k", accuracy = 1))
-    
-    ggplotly(t) |> 
-      config(
-        toImageButtonOptions = list(
-          format = 'svg',
-          filename = 'coll_waste_received_by_year',
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(xaxis = list(autorange = TRUE), yaxis = list(autorange = TRUE))
+    total_df <- yearly_data_received |>
+      select(year, amount = total_collected)
+
+    plot_stacked_with_total(
+      df = yearly_data_received_long,
+      x_col = "year",
+      y_col = "amount",
+      part_col = "source_label",
+      palette = PALETTES$received_source,
+      total_df = total_df,
+      total_name = "Total Received",
+      x_title = "Year",
+      y_title = "Waste Received (tons)",
+      filename = "coll_waste_received_by_year",
+      legend_position = "top"
+    )
   })
-  
-  updateSelectizeInput(
-    session, "region_filter", 
-    choices = na.omit(unique(df_long_received$statistical_region)),
-    selected = na.omit(unique(df_long_received$statistical_region)),
-    options = list(
-      maxItems = length(unique(df_long_received$statistical_region)),
-      placeholder = "Select a region",
-      plugins = list("remove_button"))
-  )
-  
-  
-  filtered_data <- reactive({
-    req(input$region_filter, input$source_filter)
-    
-    mapped_sources <- source_mapping[input$source_filter]
-    
-    data <- df_long_received |> 
-      filter(statistical_region %in% input$region_filter,
-             source %in% mapped_sources)
-    
-    return(data)
+
+  observe({
+    updateSelectizeInput(
+      session,
+      "region_filter",
+      choices = sort(unique(as.character(na.omit(df_long_received$statistical_region)))),
+      selected = NULL
+    )
   })
-  
-  received_waste_plot <- reactive({
-    data <- filtered_data()
-    
-    if(nrow(data) == 0) {
-      return(ggplotly(ggplot() + 
-                        annotate("text", x = 1, y = 1, label = "No data available for the selected filters") +
-                        theme_void()))
+
+  filtered_received_data <- reactive({
+    data <- df_long_received |>
+      filter(!is.na(statistical_region))
+
+    if (length(input$region_filter) > 0L) {
+      data <- data |>
+        filter(as.character(statistical_region) %in% input$region_filter)
     }
-    
-    data$source <- factor(data$source, levels = source_mapping, labels = names(source_mapping))
-    
+    if (length(input$source_filter) > 0L) {
+      # Support both raw column names (current ui.R) and display labels
+      selected_raw <- ifelse(
+        input$source_filter %in% names(source_mapping),
+        source_mapping[input$source_filter],
+        input$source_filter
+      )
+      data <- data |>
+        filter(source %in% unname(selected_raw))
+    }
+    data
+  })
+
+  output$selectedPlot2 <- renderPlotly({
+    data <- filtered_received_data()
+    if (nrow(data) == 0L) {
+      return(empty_plot())
+    }
+
     data_summarized <- data |>
+      mutate(source = factor(source, levels = received_source_spec$raw, labels = received_source_spec$label)) |>
       group_by(statistical_region, source) |>
-      summarize(total_collected = sum(total_collected, na.rm = TRUE), .groups = 'drop') |>
-      ungroup()
-    
-    base_plot <- ggplot(data_summarized, aes(x = statistical_region, y = total_collected, fill = source)) +
-      labs(x = "Statistical Region", y = "Total Received Waste") +
+      summarize(total_collected = sum(total_collected, na.rm = TRUE), .groups = "drop")
+
+    if (nrow(data_summarized) == 0L || all(data_summarized$total_collected == 0)) {
+      return(empty_plot())
+    }
+
+    plot_type <- if (is.null(input$plot_type_coll_received)) "Stacked Bar Chart" else input$plot_type_coll_received
+
+    base_plot <- ggplot(
+      data_summarized,
+      aes(
+        x = statistical_region,
+        y = total_collected,
+        fill = source,
+        text = paste0(
+          "<b>", statistical_region, "</b><br>",
+          source, "<br>",
+          fmt_tons(total_collected, 1, " tons")
+        )
+      )
+    ) +
+      labs(x = "Statistical Region", y = "Total Received Waste (tons)") +
       scale_fill_manual(values = received_color_mapping, name = "Source") +
-      scale_y_continuous(labels = label_number(scale = 1e-3, suffix = "k", accuracy = 1)) +
+      scale_y_continuous(labels = scales::comma) +
       theme_minimal() +
       theme(axis.text.x = element_text(angle = 45, hjust = 1))
-    
-    plot <- switch(
-      input$plot_type_coll_received,
-      "stacked" = base_plot + geom_col(color = "black", size = 0.2),
-      "faceted" = base_plot + geom_bar(stat = "identity", position = "dodge", 
-                                       color = "black", size = 0.2) +
+
+    gg <- switch(
+      plot_type,
+      "Stacked Bar Chart" = base_plot + geom_col(color = "#ffffff", linewidth = 0.3),
+      "Grouped Bar Chart" = base_plot + geom_col(position = "dodge", color = "#ffffff", linewidth = 0.3),
+      "Faceted Bar Chart" = base_plot +
+        geom_col(color = "#ffffff", linewidth = 0.3) +
         facet_wrap(~ source, ncol = 1, scales = "free_y"),
-      "grouped" = base_plot + geom_bar(stat = "identity", position = "dodge", 
-                                       color = "black", size = 0.2),
-      base_plot + geom_col(color = "black", size = 0.2) 
+      base_plot + geom_col(color = "#ffffff", linewidth = 0.3)
     )
-    
-    filename <- paste0("coll_waste_received_", input$plot_type_coll_received)
-    
-    legend_config <- if(input$plot_type_coll_received == "faceted") {
-      list(orientation = "v", x = 1.02, xanchor = 'left', y = 0.5, yanchor = 'middle')
-    } else {
-      list(orientation = "h", x = 0.5, xanchor = 'center', y = 1.02)
-    }
-    
-    ggplotly(plot, tooltip = c("x", "y", "fill")) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg',
-          filename = filename,
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(
-        hovermode = "x",
-        xaxis = list(autorange = TRUE),
-        yaxis = list(autorange = TRUE),
-        legend = legend_config
+
+    legend_pos <- if (plot_type == "Faceted Bar Chart") "right" else "top"
+    slug <- tolower(gsub("[^A-Za-z0-9]+", "_", plot_type))
+
+    ggplotly(gg, tooltip = "text") |>
+      layout(hovermode = "closest") |>
+      apply_plot_theme(
+        kind = "cartesian",
+        legend_position = legend_pos,
+        x_title = "Statistical Region",
+        y_title = "Total Received Waste (tons)",
+        y_format = if (plot_type == "Faceted Bar Chart") NULL else ",.0f",
+        filename = paste0("coll_waste_received_", slug)
       )
   })
-  
-  output$selectedPlot2 <- renderPlotly({
-    received_waste_plot()
+
+  ### Municipalities ----
+  observe({
+    unique_regions <- sort(unique(na.omit(df_long_municipal$statistical_region)))
+    unique_types   <- sort(unique(na.omit(df_long_municipal$type_of_waste)))
+    unique_years   <- sort(unique(na.omit(df_long_collected$year)))
+
+    updateSelectInput(session, "region1",
+                      choices = unique_regions,
+                      selected = unique_regions[1L])
+    updateSelectInput(session, "waste_type",
+                      choices = unique_types,
+                      selected = unique_types[1L])
+    updateNumericInput(session, "top_n_municipal", min = 1, max = 10, value = 5)
+    updateSelectInput(session, "selected_year",
+                      choices = unique_years,
+                      selected = unique_years[1L])
   })
-  
-  ### Municipal ----
-  
-  unique_regions <- unique(df_long_municipal$statistical_region)
-  
-  updateSelectInput(session, "region1", 
-                    choices = unique_regions,
-                    selected = unique_regions[1])
-  
-  updateSelectInput(session, "waste_type", 
-                    choices = unique(df_long_municipal$type_of_waste),
-                    selected = unique(df_long_municipal$type_of_waste)[1])
-  
-  updateNumericInput(session, "top_n_municipal", 
-                     min = 1, 
-                     max = 10,
-                     value = 5)
-  
+
   filtered_municipal_data <- reactive({
     req(input$region1, input$waste_type)
     top_n <- require_top_n(input$top_n_municipal)
@@ -1861,6 +1416,10 @@ shinyServer(function(input, output, session) {
         type_of_waste == input$waste_type
       )
 
+    if (nrow(region_waste_data) == 0L) {
+      return(region_waste_data)
+    }
+
     top_municipalities <- region_waste_data |>
       group_by(name_of_municipality) |>
       summarize(total_collected = sum(total_collected, na.rm = TRUE), .groups = "drop") |>
@@ -1869,797 +1428,557 @@ shinyServer(function(input, output, session) {
     region_waste_data |>
       filter(name_of_municipality %in% top_municipalities$name_of_municipality)
   })
-  
+
   output$maxWasteMunicipality <- renderInfoBox({
-    max_municipality <- filtered_municipal_data() |>
+    fd <- filtered_municipal_data()
+    if (is.null(fd) || nrow(fd) == 0L) {
+      return(metric_info_box(
+        title = "Top Municipality",
+        value = "\u2014",
+        subtitle = "No matching data",
+        icon_name = "recycle",
+        color = "green",
+        width = 12
+      ))
+    }
+
+    max_muni <- fd |>
       group_by(name_of_municipality) |>
-      summarize(total_waste = sum(total_collected, na.rm = TRUE),
-                .groups = "drop") |>
+      summarize(total_waste = sum(total_collected, na.rm = TRUE), .groups = "drop") |>
       arrange(desc(total_waste)) |>
-      slice(1) 
-    
-    infoBox(
-      width = 12,
-      title = "Top Municipality",  
-      value = max_municipality$name_of_municipality,
-      subtitle = paste("Collected:", max_municipality$total_waste, "tons"),
-      icon = icon("recycle"), 
-      color = "green"
+      slice(1L)
+
+    metric_info_box(
+      title = "Top Municipality",
+      value = max_muni$name_of_municipality[[1L]],
+      subtitle = paste0("Collected: ", fmt_tons(max_muni$total_waste[[1L]], 0, " t")),
+      icon_name = "recycle",
+      color = "green",
+      width = 12
     )
   })
-  
-  # Render the comparison plot for top n municipalities
+
   output$municipalComparison <- renderPlotly({
-    filtered_data = filtered_municipal_data()
-    muni_names = unique(filtered_data$name_of_municipality)
-    n_munis = length(muni_names)
-    cols <- municipal_colors[pmin(seq_len(n_munis), length(municipal_colors))]
-    
-    plot_ly(
-      data  = filtered_data,
-      x     = ~year,
-      y     = ~total_collected,
-      color = ~name_of_municipality,
-      colors = cols,        
-      type  = 'scatter',
-      mode  = 'lines+markers'
-    ) |> 
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'coll_municipal_comparison',
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(
-        title      = "Waste Collected by Municipality",
-        xaxis      = list(title = "Year", tickvals = unique(filtered_data$year)),
-        yaxis      = list(title = "Amount Collected (in tons)"),
-        showlegend = TRUE
-      )
+    fd <- filtered_municipal_data()
+    if (is.null(fd) || nrow(fd) == 0L) {
+      return(empty_plot())
+    }
+
+    muni_summary <- fd |>
+      group_by(year, name_of_municipality) |>
+      summarise(total_collected = sum(total_collected, na.rm = TRUE), .groups = "drop")
+
+    n_munis <- n_distinct(muni_summary$name_of_municipality)
+
+    plot_multi_lines(
+      df = muni_summary,
+      x_col = "year",
+      y_col = "total_collected",
+      group_col = "name_of_municipality",
+      colors = municipal_colors,
+      y_title = "Amount Collected (tons)",
+      filename = "coll_municipal_comparison",
+      legend_position = if (n_munis <= 5L) "top" else "right"
+    )
   })
-  
-  
-  ### Municipal Collected ----
-  # Update the choices for both select inputs
-  updateSelectInput(session, "selected_year", 
-                    choices = unique(df_long_collected$year),
-                    selected = unique(df_long_collected$year)[1])
-  
+
   output$plot1 <- renderPlotly({
-    plot_total_waste_by_year(df_long_collected) #
+    summarized_data <- df_long_collected |>
+      group_by(year) |>
+      summarize(total_collected = sum(total_collected, na.rm = TRUE), .groups = "drop")
+
+    plot_single_line(
+      df = summarized_data,
+      x_col = "year",
+      y_col = "total_collected",
+      color = "#0173B2",
+      name = "Total Municipal Waste Collected",
+      y_title = "Amount Collected (tons)",
+      filename = "coll_total_waste_by_year"
+    ) |>
+      add_break_annotation(2020, "2020: +25 reporting companies")
   })
-  
+
   output$plot2 <- renderPlotly({
     req(input$selected_year)
-    plot_waste_by_municipality(df_long_collected, input$selected_year, require_top_n(input$top_n))
+    top_n <- require_top_n(input$top_n)
+
+    summarized_data <- df_long_collected |>
+      filter(year == input$selected_year) |>
+      group_by(name_of_municipality) |>
+      summarize(total_collected = sum(total_collected, na.rm = TRUE), .groups = "drop") |>
+      slice_max(order_by = total_collected, n = top_n, with_ties = FALSE)
+
+    plot_ranked_bar(
+      df = summarized_data,
+      label_col = "name_of_municipality",
+      value_col = "total_collected",
+      x_title = "Amount Collected (tons)",
+      accent = "#0173B2",
+      filename = "coll_waste_by_municipality"
+    )
   })
-  
+
+  output$municipalParetoPlot <- renderPlotly({
+    muni_20_24 <- df_long_collected |>
+      filter(year >= 2020) |>
+      group_by(name_of_municipality) |>
+      summarise(total_collected = sum(total_collected, na.rm = TRUE), .groups = "drop")
+    plot_pareto_municipalities(
+      df = muni_20_24,
+      label_col = "name_of_municipality",
+      value_col = "total_collected",
+      top_n = 25L,
+      filename = "coll_municipal_pareto"
+    )
+  })
+
   output$plot3 <- renderPlotly({
     plot_waste_map(
       data            = df_long_collected,
       value_col       = "total_collected",
       tooltip_label   = "Average per year",
-      legend_title    = "Average per Year\n(tons, 2018–2024)",
+      legend_title    = "Average per Year\n(tons, 2018\u20132024)",
       export_filename = "coll_waste_map"
     )
   })
-  
+
   output$plot4 <- renderPlotly({
-    plot_waste_types_by_year(df_long_collected)
+    plot_top5_other_stacked(
+      df = df_long_collected,
+      value_col = "total_collected",
+      y_title = "Amount Collected (tons)",
+      filename = "coll_waste_types_by_year"
+    )
   })
-  
+
   output$plot5 <- renderPlotly({
     plot_heatmap_by_region(df_long_collected)
   })
-  
+
   ### Management ----
-  
-  # Reactive data
-  filtered_collection_management_data <- reactive({
-    req(input$region, input$wasteType, nchar(input$region) > 0, nchar(input$wasteType) > 0)
-    
-    result <- df_long_management |>
-      filter(
-        year >= input$yearRange[1] & year <= input$yearRange[2],
-        statistical_region %in% input$region,
-        type_of_waste %in% input$wasteType
-      )
-    
-    req(nrow(result) > 0)  # stop if no rows matched
-    result
-  })
-  
-  # Update input choices
   observe({
-    regions <- unique(df_long_management$statistical_region)
-    waste_types <- unique(df_long_management$type_of_waste)
+    regions <- sort(unique(na.omit(df_long_management$statistical_region)))
+    waste_types <- sort(unique(na.omit(df_long_management$type_of_waste)))
     available_years <- df_long_management$year
-    
+
     updateSelectInput(session, "region",
                       choices = regions,
-                      selected = regions[1])         
-    
+                      selected = regions[1L])
     updateSelectInput(session, "wasteType",
                       choices = waste_types,
-                      selected = waste_types[1])    
-    
+                      selected = waste_types[1L])
     updateSliderInput(session, "yearRange",
                       min = min(available_years, na.rm = TRUE),
                       max = max(available_years, na.rm = TRUE),
-                      value = c(min(available_years, na.rm = TRUE), max(available_years, na.rm = TRUE))
-    )
+                      value = c(min(available_years, na.rm = TRUE), max(available_years, na.rm = TRUE)))
+    updateSelectInput(session, "yearFilter",
+                      choices = c("All Years", sort(unique(available_years))),
+                      selected = "All Years")
   })
-  
+
   output$totalWasteTrend <- renderPlotly({
-    total_by_year <- df_long_management |>
-      group_by(year) |>
-      summarise(total_waste = sum(total_waste_given_away, na.rm = TRUE), .groups = "drop") |>
-      mutate(source_label = "Total Amount")
-    
-    by_category <- df_long_management |>
+    by_source <- df_long_management |>
       group_by(year, source) |>
       summarise(total_waste = sum(total_waste_given_away, na.rm = TRUE), .groups = "drop") |>
       mutate(source_label = dplyr::recode(as.character(source), !!!source_labels))
-    
-    combined_data <- bind_rows(total_by_year, by_category)
-    
-    combined_data |>
-      plot_ly(x = ~year, y = ~total_waste, color = ~source_label, 
-              colors = management_trend_colors,
-              type = 'scatter', mode = 'lines+markers') |>
-      layout(
-        xaxis = list(title = "Year"),
-        yaxis = list(title = "Amount"),
-        legend = list(title = list(text = "Waste Management Type"))
-      ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg',
-          filename = 'coll_waste_management_trend_year',
-          width = 1080,
-          scale = 2
-        )
-      )
-  })
-  
-  # Waste by Region
-  output$wasteByRegion <- renderPlotly({
-    df_long_management |>
-      group_by(statistical_region) |>
-      summarise(total_waste = sum(total_waste_given_away, na.rm = TRUE)) |>
-      plot_ly(
-        x = ~total_waste,
-        y = ~reorder(statistical_region, -total_waste),
-        type = 'bar',
-        color = ~statistical_region,
-        colors = region_colors
-      ) |>
-      layout(
-        xaxis = list(title = "Amount"),
-        yaxis = list(title = "Statistical Region")
-      )
-  })
-  
-  observe({
-    year_choices <- c("All Years", sort(unique(df_long_management$year)))
-    updateSelectInput(session, "yearFilter", 
-                      choices = year_choices,
-                      selected = "All Years")
-  })
-  
-  # Waste by Type and Year
-  output$wasteByTypeAndYear <- renderPlotly({
-    
-    # Filter data based on selected year
-    filtered_data <- if(input$yearFilter == "All Years") {
-      df_long_management |> 
-        group_by(type_of_waste) |> 
-        summarise(
-          total_waste = sum(total_waste_given_away, na.rm = TRUE),
-          .groups = "drop"
-        )
-    } else {
-      df_long_management |> 
-        filter(year == input$yearFilter) |> 
-        group_by(type_of_waste) |> 
-        summarise(
-          total_waste = sum(total_waste_given_away, na.rm = TRUE),
-          .groups = "drop"
-        )
-    }
-    
-    # Create the plot
-    filtered_data |> 
-      plot_ly(
-        x = ~total_waste,
-        y = ~reorder(type_of_waste, -total_waste),
-        type = 'bar',
-        color = ~type_of_waste,
-        colors = waste_colors
-      ) |> 
-      layout(
-        showlegend = FALSE,
-        xaxis = list(title = "Amount"),
-        yaxis = list(title = "Waste Type")# ,
-        # title = if(input$yearFilter == "All Years") {
-        #   "Waste Management by Type (All Years Combined)"
-        # } else {
-        #   paste("Waste Management by Type -", input$yearFilter)
-        # }
-      )
-  })
-  
-  output$detailedPlot <- renderPlotly({
-    req(input$region, input$wasteType)
-    
-    plot_data <- filtered_collection_management_data() |>
-      mutate(source_clean = dplyr::recode(as.character(source), !!!source_labels))
-    
-    plot_data |>
-      plot_ly(
-        x = ~year,
-        y = ~total_waste_given_away,
-        color = ~source_clean,
-        colors = source_colors,
-        type = 'scatter',
-        mode = 'lines+markers'
-      ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg',
-          filename = paste0('coll_waste_management_', input$region, '_', input$wasteType),
-          width = 1080,
-          scale = 2
-        )
-      ) |>
-      layout(
-        title = paste("Waste Analysis", input$region, "-", input$wasteType),
-        xaxis = list(title = "Year"),
-        yaxis = list(title = "Amount"),
-        legend = list(title = list(text = "Waste Destination"))
-      )
-  })
-  
-  
-  ## ------------ TREATMENT ------------
-  
-  ### Storage ----
 
-  # Dynamic year range: treatment storage -----
+    total_by_year <- df_long_management |>
+      group_by(year) |>
+      summarise(total_waste = sum(total_waste_given_away, na.rm = TRUE), .groups = "drop")
+
+    plot_stacked_with_total(
+      df = by_source,
+      x_col = "year",
+      y_col = "total_waste",
+      part_col = "source_label",
+      palette = PALETTES$management_source,
+      total_df = total_by_year,
+      total_name = "Total Amount",
+      x_title = "Year",
+      y_title = "Amount (tons)",
+      filename = "coll_waste_management_trend_year",
+      legend_position = "top"
+    )
+  })
+
+  output$wasteByRegion <- renderPlotly({
+    d <- df_long_management |>
+      group_by(statistical_region) |>
+      summarise(total_waste = sum(total_waste_given_away, na.rm = TRUE), .groups = "drop")
+
+    plot_ranked_bar(
+      df = d,
+      label_col = "statistical_region",
+      value_col = "total_waste",
+      x_title = "Amount (tons)",
+      accent = "#1b76d2",
+      filename = "coll_waste_management_by_region"
+    )
+  })
+
+  output$wasteByTypeAndYear <- renderPlotly({
+    yr_filter <- if (is.null(input$yearFilter)) "All Years" else input$yearFilter
+    d <- if (identical(yr_filter, "All Years")) {
+      df_long_management
+    } else {
+      df_long_management |> filter(year == yr_filter)
+    }
+
+    d <- d |>
+      group_by(type_of_waste) |>
+      summarise(total_waste = sum(total_waste_given_away, na.rm = TRUE), .groups = "drop") |>
+      mutate(waste_label = abbreviate_waste_label(type_of_waste))
+
+    plot_ranked_bar(
+      df = d,
+      label_col = "waste_label",
+      value_col = "total_waste",
+      full_label_col = "type_of_waste",
+      x_title = "Amount (tons)",
+      accent = "#1b76d2",
+      filename = "coll_waste_management_by_type"
+    )
+  })
+
+  filtered_collection_management_data <- reactive({
+    yr <- input$yearRange
+    if (is.null(input$region) || !nzchar(input$region) ||
+        is.null(input$wasteType) || !nzchar(input$wasteType) ||
+        length(yr) != 2L || any(is.na(yr))) {
+      return(df_long_management[0L, , drop = FALSE])
+    }
+
+    df_long_management |>
+      filter(
+        year >= yr[1L], year <= yr[2L],
+        statistical_region == input$region,
+        type_of_waste == input$wasteType
+      )
+  })
+
+  output$detailedPlot <- renderPlotly({
+    plot_data <- filtered_collection_management_data()
+    if (nrow(plot_data) == 0L) {
+      return(empty_plot())
+    }
+
+    plot_data <- plot_data |>
+      mutate(source_clean = dplyr::recode(as.character(source), !!!source_labels))
+
+    slug <- tolower(gsub("[^A-Za-z0-9]+", "_", paste(input$region, input$wasteType)))
+
+    plot_multi_lines(
+      df = plot_data,
+      x_col = "year",
+      y_col = "total_waste_given_away",
+      group_col = "source_clean",
+      colors = source_colors,
+      y_title = "Amount (tons)",
+      filename = paste0("coll_waste_management_", slug),
+      legend_position = "top"
+    )
+  })
+
+  ## ------------ TREATMENT ------------
+  ### Storage ----
   observe({
     yrs <- range(trt_storage_data$year, na.rm = TRUE)
     updateSliderInput(session, "year_range_trt_storage",
                       min = yrs[1], max = yrs[2], value = yrs)
-  })
-
-  observeEvent(input$waste_type_trt_storage, {
-    # Add input validation
-    if (is.null(input$waste_type_trt_storage) || length(input$waste_type_trt_storage) == 0) {
-      return()
-    }
-    
-    data_filtered <- trt_storage_data
-    data_filtered <- data_filtered[data_filtered$type_of_waste %in% input$waste_type_trt_storage, ]
-    
-    available_regions <- unique(data_filtered$statistical_region)
-    
-    # Check if current selection is valid
-    if (is.null(input$region_trt_storage) || 
-        length(input$region_trt_storage) == 0 || 
-        !any(input$region_trt_storage %in% available_regions)) {
-      
-      updateSelectizeInput(
-        session,
-        "region_trt_storage",
-        choices = available_regions,
-        selected = if(length(available_regions) > 0) available_regions[1] else NULL
-      )
-    } else {
-      updateSelectizeInput(
-        session,
-        "region_trt_storage",
-        choices = available_regions,
-        selected = input$region_trt_storage
-      )
-    }
-  })
-  
-  observeEvent(input$region_trt_storage, {
-    # Add input validation
-    if (is.null(input$region_trt_storage) || length(input$region_trt_storage) == 0) {
-      return()
-    }
-    
-    data_filtered <- trt_storage_data
-    data_filtered <- data_filtered[data_filtered$statistical_region %in% input$region_trt_storage, ]
-    
-    available_waste_types <- unique(data_filtered$type_of_waste)
-    
-    # Check if current selection is valid
-    if (is.null(input$waste_type_trt_storage) || 
-        length(input$waste_type_trt_storage) == 0 || 
-        !any(input$waste_type_trt_storage %in% available_waste_types)) {
-      
-      updateSelectizeInput(
-        session,
-        "waste_type_trt_storage",
-        choices = available_waste_types,
-        selected = if(length(available_waste_types) > 0) available_waste_types[1] else NULL
-      )
-    } else {
-      updateSelectizeInput(
-        session,
-        "waste_type_trt_storage",
-        choices = available_waste_types,
-        selected = input$waste_type_trt_storage
-      )
-    }
-  })
-  
-  observe({
-    data <- trt_storage_data
-    regions <- unique(na.omit(data$statistical_region))
-    default_region <- if ("OSREDNJESLOVENSKA" %in% regions) {
-      "OSREDNJESLOVENSKA"
-    } else if (length(regions) > 0L) {
-      regions[1]
-    } else {
-      NULL
-    }
-    region_waste_types <- unique(na.omit(data$type_of_waste[data$statistical_region %in% default_region]))
-    default_waste <- if (length(region_waste_types) > 0L) region_waste_types[1] else NULL
-
     updateSelectizeInput(
       session,
       "waste_type_trt_storage",
-      choices = unique(data$type_of_waste),
-      selected = default_waste
+      choices = sort(unique(na.omit(trt_storage_data$type_of_waste))),
+      selected = NULL
     )
     updateSelectizeInput(
       session,
       "region_trt_storage",
-      choices = regions,
-      selected = default_region
+      choices = sort(unique(na.omit(trt_storage_data$statistical_region))),
+      selected = NULL
     )
   })
-  
-  # Filter data based on inputs
-  filtered_storage_data <- reactive({
-    req(input$year_range_trt_storage, input$waste_type_trt_storage, input$region_trt_storage)
-    
-    if (length(input$waste_type_trt_storage) == 0 || length(input$region_trt_storage) == 0) {
-      return(NULL)
-    }
-    
-    data <- trt_storage_data
-    
-    filtered <- data |> 
-      filter(
-        year >= input$year_range_trt_storage[1] & year <= input$year_range_trt_storage[2],
-        type_of_waste %in% input$waste_type_trt_storage,
-        statistical_region %in% input$region_trt_storage
-      )
-    
-    # Check if we have any data after filtering
-    if (nrow(filtered) == 0) {
-      showNotification(
-        "No data available for the selected combination of year, waste type, and region.",
-        type = "warning"
-      )
-      return(NULL)
-    }
-    
-    filtered
-  })
-  
-  output$storageTrendsStartEnd <- renderPlotly({
-    req(filtered_storage_data())
-    req(nrow(filtered_storage_data()) > 0)
-    
-    data <- filtered_storage_data()
-    
-    if (is.null(data) || nrow(data) == 0) {
-      return(NULL)
-    }
-    
-    yearly_data <- tryCatch({
-      data |>
-        arrange(year) |>
-        group_by(year) |>
-        summarize(
-          total_start = sum(waste_stored_start_year, na.rm = TRUE),
-          total_end = ifelse(all(is.na(waste_stored_end_year)), NA_real_, sum(waste_stored_end_year, na.rm = TRUE)),
-          .groups = "drop"
-        ) |>
-        arrange(year)
-    }, error = function(e) {
-      showNotification(
-        paste("Error summarizing data for plot:", conditionMessage(e)),
-        type = "error"
-      )
-      return(NULL)
-    })
-    
-    if (is.null(yearly_data) || nrow(yearly_data) == 0) {
-      return(NULL)
-    }
-    
-    t <- ggplot(yearly_data, aes(x = year)) +
-      geom_point(aes(y = total_start, color = "Start of Year")) +
-      geom_point(aes(y = total_end, color = "End of Year")) +
-      geom_line(aes(y = total_start, color = "Start of Year", group = 1)) +
-      geom_line(aes(y = total_end, color = "End of Year", group = 1)) +
-      scale_color_manual(values = c("Start of Year" = "#1f77b4", "End of Year" = "#ff7f0e")) +
-      scale_x_continuous(
-        "Year", 
-        labels = yearly_data$year, 
-        breaks = yearly_data$year) +  
-      labs(y = "Waste Amount (tons)", color = "Period") + 
-      theme_minimal() +
-      theme(axis.text.x = element_text(angle = 45, hjust = 1)) 
-    
-    ggplotly(t) |> 
-      config(
-        toImageButtonOptions = list(
-          format = 'svg',
-          filename = 'trt_storage_year_start_end',
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(xaxis = list(autorange = TRUE), yaxis = list(autorange = TRUE))
-  })
-  
-  ### Received ----
-  
-  # Summarize total waste received by year
-  yearly_detailed <- trt_collected_data |>
-    group_by(year) |>
-    summarize(
-      total_waste = sum(waste_newly_received, na.rm = TRUE),
-      untreated_waste_from_storage_start_year = sum(untreated_waste_from_storage_start_year, na.rm = TRUE),
-      waste_received_own_waste = sum(waste_received_own_waste, na.rm = TRUE),
-      waste_received_from_generators = sum(waste_received_from_generators, na.rm = TRUE),
-      waste_received_from_collectors = sum(waste_received_from_collectors, na.rm = TRUE),
-      waste_received_from_treatment = sum(waste_received_from_treatment, na.rm = TRUE),
-      waste_received_from_EU = sum(waste_received_from_EU, na.rm = TRUE),
-      waste_received_from_non_EU = sum(waste_received_from_non_EU, na.rm = TRUE),
-      .groups = "drop"
-    ) |>
-    # not reported in this table before 2022
-    mutate(untreated_waste_from_storage_start_year = if_else(year >= 2022, untreated_waste_from_storage_start_year, NA_real_))
-  
-  output$plot_yearly <- renderPlotly({
-    plot_ly(yearly_detailed, x = ~year) |>
-      add_trace(y = ~total_waste, 
-                name = "Total Newly Received", 
-                type = 'scatter', 
-                mode = 'lines+markers',
-                line = list(width = 3, color = "#1f77b4")) |>
-      add_trace(y = ~untreated_waste_from_storage_start_year, 
-                name = "Opening Stock, Untreated (not in total)", 
-                type = 'scatter', 
-                mode = 'lines+markers') |>
-      add_trace(y = ~waste_received_own_waste, 
-                name = "Own Waste", 
-                type = 'scatter', 
-                mode = 'lines+markers') |>
-      add_trace(y = ~waste_received_from_generators, 
-                name = "From Generators", 
-                type = 'scatter', 
-                mode = 'lines+markers') |>
-      add_trace(y = ~waste_received_from_collectors, 
-                name = "From Collectors", 
-                type = 'scatter', 
-                mode = 'lines+markers') |>
-      add_trace(y = ~waste_received_from_treatment, 
-                name = "From Treatment", 
-                type = 'scatter', 
-                mode = 'lines+markers') |>
-      add_trace(y = ~waste_received_from_EU, 
-                name = "From EU", 
-                type = 'scatter', 
-                mode = 'lines+markers') |>
-      add_trace(y = ~waste_received_from_non_EU, 
-                name = "From Non-EU", 
-                type = 'scatter', 
-                mode = 'lines+markers') |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'trt_waste_received_year',
-          width = 1080,
-          scale = 2)
-      ) |>
-      layout(
-        xaxis = list(title = "Year"),
-        yaxis = list(title = "Amount Received"),
-        legend = list(
-          orientation = "v",
-          x = 1.02,
-          y = 1
-        ),
-        hovermode = 'x unified'
-      )
-  })
-  
-  # Summarize total waste received by statistical region
-  region_total <- trt_collected_data |>
-    group_by(statistical_region) |>
-    summarize(total_waste = sum(waste_newly_received, na.rm = TRUE),
-              .groups = "drop") |>
-    arrange(desc(total_waste))
-  
-  # Create the plotly bar or pie chart for total waste by region
-  output$regionalPlot <- renderPlotly({
-    
-    if(input$plot_selection_region == "bar") {
-      plot_ly(
-        region_total,
-        x = ~reorder(statistical_region, -total_waste),
-        y = ~total_waste,
-        color = ~statistical_region,
-        colors = region_colors,
-        type = 'bar'
-      ) |> 
-        config(
-          toImageButtonOptions = list(
-            format = 'svg', # one of png, svg, jpeg, webp
-            filename = 'trt_waste_received_region_year_bar',
-            width = 1080,
-            scale = 2)
-        ) |> 
-        layout(
-          xaxis = list(title = "Statistical Region"),
-          yaxis = list(title = "Amount Received"),
-          showlegend = FALSE
-        )
-      
-    } else if(input$plot_selection_region == "pie") {
-      region_total_sorted <- region_total |> 
-        arrange(total_waste)
-      
-      plot_ly(
-        data = region_total_sorted,
-        labels = ~statistical_region,
-        values = ~total_waste,
-        type = 'pie',
-        sort = FALSE,
-        direction = "clockwise",
-        rotation = 60,
-        marker = list(
-          colors = region_colors[region_total_sorted$statistical_region],
-          line = list(color = 'black', width = 0.6)  
-        ),
-        textinfo = 'label+percent',
-        textposition = 'outside',
-        hovertemplate = paste0(
-          '<b>%{label}</b><br>',
-          'Newly Received: %{value:,.0f} tons<br>',
-          'Percentage: %{percent}<br>',
-          '<extra></extra>'
-        )
-      ) |> 
-        config(
-          toImageButtonOptions = list(
-            format = 'svg',
-            filename = 'regional_waste_total_pie',
-            width = 1080,
-            scale = 2
-          )
-        ) |>  
-        layout(
-          title = list(
-            font = list(size = 16)
-          ),
-          showlegend = T,
-          legend = list(
-            orientation = "v",
-            x = 1,
-            y = 0.6,
-            font = list(size = 10) 
-          ),
-          margin = list(l = 20, r = 120, t = 100)
-        )
-    }
-  })
-  
-  # Summarize total waste received by type of waste
-  waste_type_total <- trt_collected_data |>
-    group_by(type_of_waste) |>
-    summarize(total_waste = sum(waste_newly_received, na.rm = TRUE),
-              .groups = "drop") |>
-    arrange(desc(total_waste))
-  
-  # Create the plotly bar chart for total waste by type of waste
-  output$plot_waste_type <- renderPlotly({
-    plot_ly(
-      waste_type_total,
-      x = ~total_waste,
-      y = ~reorder(type_of_waste, -total_waste),
-      color = ~type_of_waste,
-      colors = waste_colors,
-      type = 'bar'
-    ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'trt_waste_received_type_year',
-          width = 1080,
-          scale = 2
-        )
-      ) |> 
-      layout(
-        # title = "Total Waste Received by Type of Waste",
-        xaxis = list(title = "Amount Received"),
-        yaxis = list(title = "Type of Waste"),
-        showlegend = FALSE
-      )
-  })
-  
-  ### Treatment ----
 
-  # Dynamic year range: treatment treatment -----
+  output$storageTrendsStartEnd <- renderPlotly({
+    yr <- input$year_range_trt_storage
+    if (length(yr) != 2L || any(is.na(yr))) {
+      return(empty_plot())
+    }
+
+    filtered <- trt_storage_data |>
+      filter(year >= yr[1L], year <= yr[2L])
+
+    if (length(input$waste_type_trt_storage) > 0L) {
+      filtered <- filtered |>
+        filter(type_of_waste %in% input$waste_type_trt_storage)
+    }
+    if (length(input$region_trt_storage) > 0L) {
+      filtered <- filtered |>
+        filter(statistical_region %in% input$region_trt_storage)
+    }
+
+    if (nrow(filtered) == 0L) {
+      return(empty_plot())
+    }
+
+    yearly_data <- filtered |>
+      group_by(year) |>
+      summarize(
+        start_of_year = sum(waste_stored_start_year, na.rm = TRUE),
+        end_of_year = if (all(is.na(waste_stored_end_year))) NA_real_ else sum(waste_stored_end_year, na.rm = TRUE),
+        .groups = "drop"
+      ) |>
+      arrange(year)
+
+    p <- plot_storage_dumbbell(
+      df = yearly_data,
+      year_col = "year",
+      start_col = "start_of_year",
+      end_col = "end_of_year",
+      x_title = "Year",
+      y_title = "Waste Amount (tons)",
+      filename = "trt_storage_year_start_end"
+    )
+
+    if (2022 >= min(yearly_data$year) && 2022 <= max(yearly_data$year)) {
+      p <- add_break_annotation(p, 2022, "2022: definition break")
+    }
+    p
+  })
+
+  ### Received ----
+  output$plot_yearly <- renderPlotly({
+    total_df <- yearly_detailed |>
+      select(year, amount = total_waste)
+
+    plot_stacked_with_total(
+      df = yearly_trt_received_long,
+      x_col = "year",
+      y_col = "amount",
+      part_col = "source_label",
+      palette = PALETTES$trt_received_source,
+      total_df = total_df,
+      total_name = "Total Newly Received",
+      extra_line_df = yearly_trt_opening_stock,
+      extra_line_name = "Opening Stock, Untreated (not in total)",
+      x_title = "Year",
+      y_title = "Amount Received (tons)",
+      filename = "trt_waste_received_year",
+      legend_position = "top"
+    )
+  })
+
+  output$regionalPlot <- renderPlotly({
+    plot_ranked_bar(
+      df = region_total,
+      label_col = "statistical_region",
+      value_col = "total_waste",
+      x_title = "Newly Received Waste (tons)",
+      accent = "#1b76d2",
+      filename = "trt_waste_received_region_bar"
+    )
+  })
+
+  output$plot_waste_type <- renderPlotly({
+    plot_ranked_bar(
+      df = waste_type_total,
+      label_col = "waste_label",
+      value_col = "total_waste",
+      full_label_col = "type_of_waste",
+      x_title = "Newly Received Waste (tons)",
+      accent = "#1b76d2",
+      filename = "trt_waste_received_type_year"
+    )
+  })
+
+  ### Operations ----
   observe({
     yrs <- range(trt_treatment_data$year, na.rm = TRUE)
     updateSliderInput(session, "year_range_trt_treatment",
                       min = yrs[1], max = yrs[2], value = yrs)
-  })
-
-  # Update the choices for waste types and regions based on available data
-  observe({
-    data <- trt_treatment_data
     updateSelectizeInput(
       session,
-      "waste_type_trt_treatment",
-      choices = unique(data$type_of_waste),
-      selected = unique(data$type_of_waste),
-      options = list(plugins = list('remove_button'))
+      "category_trt_treatment",
+      choices = sort(unique(na.omit(trt_treatment_data$waste_category))),
+      selected = NULL
     )
     updateSelectizeInput(
       session,
       "region_trt_treatment",
-      choices = unique(data$statistical_region),
-      selected = unique(data$statistical_region),
-      options = list(plugins = list('remove_button'))
-    )
-    updateSelectizeInput(
-      session,
-      "category_trt_treatment",
-      choices = unique(data$waste_category),
-      selected = unique(data$waste_category),
-      options = list(plugins = list('remove_button'))
+      choices = sort(unique(na.omit(trt_treatment_data$statistical_region))),
+      selected = NULL
     )
     updateSelectizeInput(
       session,
       "trt_process_trt_treatment",
-      choices = unique(data$treatment_process),
-      selected = unique(data$treatment_process),
-      options = list(plugins = list('remove_button'))
+      choices = sort(unique(na.omit(trt_treatment_data$treatment_process))),
+      selected = NULL
+    )
+    updateSelectizeInput(
+      session,
+      "waste_type_trt_treatment",
+      choices = sort(unique(na.omit(trt_treatment_data$type_of_waste))),
+      selected = NULL
     )
   })
-  
+
   observeEvent(input$category_trt_treatment, {
-    # Filter available waste types based on selected categories
-    if (length(input$category_trt_treatment) > 0) {
+    if (length(input$category_trt_treatment) > 0L) {
       available_types <- trt_treatment_data |>
         filter(waste_category %in% input$category_trt_treatment) |>
         pull(type_of_waste) |>
-        unique()
-      
-      # Get currently selected waste types that are still valid
-      current_selection <- input$waste_type_trt_treatment
-      valid_selection <- current_selection[current_selection %in% available_types]
-      
-      # Update the waste type selectize input
+        unique() |>
+        sort()
+      valid_sel <- intersect(input$waste_type_trt_treatment, available_types)
       updateSelectizeInput(
         session,
         "waste_type_trt_treatment",
         choices = available_types,
-        selected = valid_selection,
-        options = list(plugins = list('remove_button'))
+        selected = if (length(valid_sel) > 0L) valid_sel else NULL
       )
     } else {
-      # If no categories selected, show all waste types
-      all_types <- unique(trt_treatment_data$type_of_waste)
+      all_types <- sort(unique(na.omit(trt_treatment_data$type_of_waste)))
+      valid_sel <- intersect(input$waste_type_trt_treatment, all_types)
       updateSelectizeInput(
         session,
         "waste_type_trt_treatment",
         choices = all_types,
-        selected = character(0), # Clear selection when no categories
-        options = list(plugins = list('remove_button'))
+        selected = if (length(valid_sel) > 0L) valid_sel else NULL
       )
     }
-  }, ignoreInit = TRUE)
-  
-  # Filter the data based on user inputs
+  }, ignoreInit = TRUE, ignoreNULL = FALSE)
+
   filtered_treatment_data <- reactive({
+    yr <- input$year_range_trt_treatment
+    if (length(yr) != 2L || any(is.na(yr))) {
+      return(trt_treatment_data[0L, , drop = FALSE])
+    }
+
     data <- trt_treatment_data |>
       filter(
-        year >= input$year_range_trt_treatment[1] &
-          year <= input$year_range_trt_treatment[2],
-        # Filter by year range
-        type_of_waste %in% input$waste_type_trt_treatment,
-        # Filter by selected waste types
-        statistical_region %in% input$region_trt_treatment,
-        # Filter by selected waste categories
-        waste_category %in% input$category_trt_treatment,
-        # Filter by selected treatment processes
-        treatment_process %in% input$trt_process_trt_treatment,
-        # Filter by selected regions
-        statistical_region != "NEOPREDELJENO"  # Exclude the "NEOPREDELJENO" region
+        year >= yr[1L],
+        year <= yr[2L],
+        statistical_region != "NEOPREDELJENO"
       )
-    
-    # Summarize the data by year and waste type
-    aggregated_data <- data |>
-      group_by(year, type_of_waste, waste_category) |>
-      summarize(
-        waste_for_processing = sum(waste_for_processing, na.rm = TRUE),
-        .groups = 'drop'
-      )
-    
-    return(aggregated_data)
-  })
-  
-  # Create the Plotly plot for waste treatment over time by waste type
-  output$plot_waste_treatment <- renderPlotly({
-    data <- filtered_treatment_data()
-    
-    p <- plot_ly()
-    
-    # Add traces for each waste type, grouped by category
-    for(category in unique(data$waste_category)) {
-      category_data <- data |> filter(waste_category == category)
-      
-      for(waste_type in unique(category_data$type_of_waste)) {
-        type_data <- category_data |> filter(type_of_waste == waste_type)
-        
-        p <- p |> add_trace(
-          data = type_data,
-          x = ~year, 
-          y = ~waste_for_processing,
-          color = ~type_of_waste,
-          colors = waste_colors, 
-          type = 'scatter', 
-          mode = 'lines+markers',
-          name = waste_type,
-          legendgroup = category,
-          legendgrouptitle = list(text = category)
-        )
-      }
-    }
-    
-    p <- p |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'trt_waste_treatment_over_time_by_waste_type',
-          width = 1080,
-          scale = 2)
-      ) |> 
-      layout(
-        # title = "Waste Treatment Over Time by Waste Type (in tons)",
-        xaxis = list(title = "Year", autorange = TRUE),
-        yaxis = list(title = "Amount of Waste Entering Treatment Process", autorange = TRUE),
-        legend = list(
-          orientation = "v",
-          x = 1.05,
-          y = 1,
-          groupclick = "toggleitem",
-          font = list(size = 10)
-        )
-      )
-    
-    return(p)
-  })
-  
-  ### Municipal Waste Received ----
 
-  # Dynamic year range: treatment municipal -----
+    if (length(input$category_trt_treatment) > 0L) {
+      data <- data |> filter(waste_category %in% input$category_trt_treatment)
+    }
+    if (length(input$region_trt_treatment) > 0L) {
+      data <- data |> filter(statistical_region %in% input$region_trt_treatment)
+    }
+    if (length(input$trt_process_trt_treatment) > 0L) {
+      data <- data |> filter(treatment_process %in% input$trt_process_trt_treatment)
+    }
+    if (length(input$waste_type_trt_treatment) > 0L) {
+      data <- data |> filter(type_of_waste %in% input$waste_type_trt_treatment)
+    }
+
+    data
+  })
+
+  output$plot_waste_treatment <- renderPlotly({
+    raw_d <- filtered_treatment_data()
+    if (is.null(raw_d) || nrow(raw_d) == 0L) {
+      return(empty_plot())
+    }
+    d <- raw_d |>
+      group_by(year, type_of_waste, waste_category) |>
+      summarize(waste_for_processing = sum(waste_for_processing, na.rm = TRUE), .groups = "drop") |>
+      mutate(waste_label = abbreviate_waste_label(type_of_waste))
+
+    top_n_val <- if (length(input$waste_type_trt_treatment) > 0L) {
+      length(unique(d$waste_label))
+    } else {
+      5L
+    }
+
+    plot_focus_lines(
+      df = d,
+      x_col = "year",
+      y_col = "waste_for_processing",
+      group_col = "waste_label",
+      colors = waste_colors_abbr,
+      full_label_col = "type_of_waste",
+      top_n = top_n_val,
+      x_title = "Year",
+      y_title = "Amount Entering Treatment (tons)",
+      filename = "trt_waste_treatment_over_time_by_waste_type"
+    )
+  })
+
+  output$treatmentHierarchyPlot <- renderPlotly({
+    raw_d <- filtered_treatment_data()
+    if (is.null(raw_d) || nrow(raw_d) == 0L) {
+      return(empty_plot())
+    }
+    d <- raw_d |>
+      mutate(
+        material_group = classify_material_group(type_of_waste),
+        eu_hierarchy   = classify_eu_hierarchy(treatment_process)
+      )
+    if (identical(input$hierarchy_view_mode, "year")) {
+      plot_hierarchy_100pct(
+        df = d,
+        x_col = "year",
+        y_col = "waste_for_processing",
+        group_col = "eu_hierarchy",
+        palette = PALETTES$eu_hierarchy,
+        x_title = "Year",
+        filename = "trt_eu_hierarchy_by_year"
+      )
+    } else {
+      plot_hierarchy_100pct(
+        df = d,
+        x_col = "material_group",
+        y_col = "waste_for_processing",
+        group_col = "eu_hierarchy",
+        palette = PALETTES$eu_hierarchy,
+        x_title = "Material Group",
+        filename = "trt_eu_hierarchy_by_material"
+      )
+    }
+  })
+
+  ### Municipal Waste Collected ----
   observe({
     yrs <- range(trt_municipal_waste_received_data$year, na.rm = TRUE)
     updateSliderInput(session, "year_range_trt_municipal",
                       min = yrs[1], max = yrs[2], value = yrs)
+  })
+
+  output$regionPlot <- renderPlotly({
+    region_data <- trt_municipal_waste_received_data |>
+      group_by(statistical_region) |>
+      summarise(total_waste = sum(waste_collected_by_municipality, na.rm = TRUE), .groups = "drop")
+
+    plot_ranked_bar(
+      df = region_data,
+      label_col = "statistical_region",
+      value_col = "total_waste",
+      x_title = "Waste Collected (tons)",
+      accent = "#1b76d2",
+      filename = "trt_municipal_waste_received_by_region"
+    )
+  })
+
+  output$wasteTypePlot <- renderPlotly({
+    waste_type_data <- trt_municipal_waste_received_data |>
+      filter(!is.na(type_of_waste)) |>
+      group_by(type_of_waste) |>
+      summarise(total_waste = sum(waste_collected_by_municipality, na.rm = TRUE), .groups = "drop") |>
+      mutate(waste_label = abbreviate_waste_label(type_of_waste))
+
+    plot_ranked_bar(
+      df = waste_type_data,
+      label_col = "waste_label",
+      value_col = "total_waste",
+      full_label_col = "type_of_waste",
+      x_title = "Waste Collected (tons)",
+      accent = "#1b76d2",
+      filename = "trt_waste_type_total_bar"
+    )
   })
 
   output$wasteMap <- renderPlotly({
@@ -2667,824 +1986,374 @@ shinyServer(function(input, output, session) {
       data            = trt_municipal_waste_received_data,
       value_col       = "waste_collected_by_municipality",
       tooltip_label   = "Average per year",
-      legend_title    = "Average per Year\n(tons, 2018–2021)",
+      legend_title    = "Average per Year\n(tons, 2018\u20132021)",
       export_filename = "trt_municipal_waste_received_map"
     )
   })
-  
+
   trt_municipal_by_year <- reactive({
     yr <- input$year_range_trt_municipal
-    req(length(yr) == 2L, all(!is.na(yr)))
+    if (length(yr) != 2L || any(is.na(yr))) {
+      return(trt_municipal_waste_received_data[0L, , drop = FALSE])
+    }
 
     trt_municipal_waste_received_data |>
-      filter(year >= yr[1], year <= yr[2]) |>
+      filter(year >= yr[1L], year <= yr[2L]) |>
       group_by(year, name_of_municipality) |>
-      summarise(
-        total_waste = sum(waste_collected_by_municipality, na.rm = TRUE),
-        .groups = "drop"
-      )
-  })
-
-  observe({
-    num_municipalities <- n_distinct(trt_municipal_by_year()$name_of_municipality)
-    req(num_municipalities > 0L)
-    updateSliderInput(session, "top_n_trt_municipal", max = num_municipalities)
+      summarise(total_waste = sum(waste_collected_by_municipality, na.rm = TRUE), .groups = "drop")
   })
 
   output$trendPlot <- renderPlotly({
-    req(input$top_n_trt_municipal, is.numeric(input$top_n_trt_municipal), input$top_n_trt_municipal >= 1)
-    total_waste_by_municipality <- trt_municipal_by_year()
-    req(nrow(total_waste_by_municipality) > 0L)
+    total_waste_by_muni <- trt_municipal_by_year()
+    if (is.null(total_waste_by_muni) || nrow(total_waste_by_muni) == 0L) {
+      return(empty_plot())
+    }
+    top_n <- require_top_n(input$top_n_trt_municipal)
 
-    top_municipalities <- total_waste_by_municipality |>
+    top_municipalities <- total_waste_by_muni |>
       group_by(name_of_municipality) |>
-      summarise(total_waste = sum(total_waste),
-                .groups = "drop") |>
-      arrange(desc(total_waste)) |>
-      head(input$top_n_trt_municipal) |>
+      summarise(total_waste = sum(total_waste, na.rm = TRUE), .groups = "drop") |>
+      slice_max(order_by = total_waste, n = top_n, with_ties = FALSE) |>
       pull(name_of_municipality)
 
-    filtered_data <- total_waste_by_municipality |>
+    filtered_data <- total_waste_by_muni |>
       filter(name_of_municipality %in% top_municipalities)
 
-    trend_plot <- ggplot(filtered_data,
-                         aes(x = year, y = total_waste, color = name_of_municipality)) +
-      geom_point() +
-      geom_line() +
-      scale_x_continuous(breaks = unique(filtered_data$year)) +
-      theme_minimal() +
-      labs(x = "Year", 
-           y = "Waste Collected (tons)", 
-           color = "Municipality")
+    n_munis <- length(top_municipalities)
 
-    ggplotly(trend_plot) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg',
-          filename = 'trt_municipal_waste_received_trend',
-          width = 1080,
-          scale = 2
-        )
-      ) |> 
-      layout(xaxis = list(autorange = TRUE),
-             yaxis = list(autorange = TRUE))
-  })
-  
-  # Render region comparison plot
-  output$regionPlot <- renderPlotly({
-    region_data <- trt_municipal_waste_received_data |>
-      group_by(statistical_region) |>
-      summarise(total_waste = sum(waste_collected_by_municipality, na.rm = TRUE)) |>
-      arrange(desc(total_waste))
-    
-    plot_ly(
-      data = region_data,
-      x = ~reorder(statistical_region, -total_waste),
-      y = ~total_waste,
-      type = "bar",
-      color = ~statistical_region,
-      colors = region_colors,
-      hovertemplate = paste(
-        "<b>%{x}</b><br>",
-        "Waste Collected: %{y:,}<br>",
-        "<extra></extra>"
-      )
-    ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'trt_municipal_waste_received_by_region',
-          width = 1080,
-          scale = 2
-        )
-      ) |> 
-      layout(
-        xaxis = list(
-          title = "Statistical Region",
-          tickangle = 45,
-          automargin = TRUE
-        ),
-        yaxis = list(
-          title = "Waste Collected"
-        ),
-        showlegend = FALSE,
-        margin = list(b = 100)
-      )
-  })
-  
-  # Render waste type comparison plot
-  output$wasteTypePlot <- renderPlotly({
-    waste_type_data <- trt_municipal_waste_received_data |>
-      group_by(type_of_waste) |>
-      summarise(total_waste = sum(waste_collected_by_municipality, na.rm = TRUE)) |>
-      arrange(desc(total_waste)) |>
-      filter(!is.na(type_of_waste))
-    
-    plot_ly(
-      data = waste_type_data,
-      labels = ~type_of_waste,
-      values = ~total_waste,
-      type = 'pie',
-      marker = list(
-        colors = waste_colors,
-        line = list(color = 'black', width = 0.6) 
-      ),
-      hovertemplate = paste(
-        "<b>%{label}</b><br>",
-        "Waste Collected: %{value:,}<br>",
-        "Percentage: %{percent}<br>",
-        "<extra></extra>"
-      ),
-      textinfo = "label+percent",
-      textposition = "auto"
-    ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg',
-          filename = 'trt_waste_type_total_pie',
-          width = 1080,
-          scale = 2
-        )
-      ) |> 
-      layout(
-        # title = list(
-        #   text = "Municipal Waste by Type",
-        #   font = list(size = 16)
-        # ),
-        showlegend = TRUE,
-        legend = list(
-          orientation = "v",
-          x = 1.02,
-          y = 0.5
-        ),
-        margin = list(l = 170, r = 50, t = 50, b = 50)
-      )
-  })
-  
-  ### Input Treatment ----
-  
-  # Update filters
-  observe({
-    updateSliderInput(
-      session,
-      "year_filter",
-      min = min(unique(trt_input_treatment_data$year)),
-      max = max(unique(trt_input_treatment_data$year)),
-      value = c(min(unique(trt_input_treatment_data$year)), max(unique(trt_input_treatment_data$year)))
+    plot_multi_lines(
+      df = filtered_data,
+      x_col = "year",
+      y_col = "total_waste",
+      group_col = "name_of_municipality",
+      colors = municipal_colors,
+      y_title = "Waste Collected (tons)",
+      filename = "trt_municipal_waste_received_trend",
+      legend_position = if (n_munis <= 5L) "top" else "right"
     )
+  })
+
+  ### Input Treatment ----
+  observe({
+    yrs <- range(trt_input_treatment_data$year, na.rm = TRUE)
+    updateSliderInput(session, "year_filter",
+                      min = yrs[1], max = yrs[2], value = yrs)
     updateSelectizeInput(
       session,
       "waste_type_filter",
-      choices = sort(unique(
-        trt_input_treatment_data$type_of_waste
-      )),
-      selected = unique(trt_input_treatment_data$type_of_waste),
-      options = list(plugins = list('remove_button'))
+      choices = sort(unique(na.omit(trt_input_treatment_data$type_of_waste))),
+      selected = NULL
     )
   })
-  
-  # Filter data based on user input
-  filtered_input_data <- reactive({
-    trt_input_treatment_data |>
-      filter(year >= input$year_filter[1] & year <= input$year_filter[2], 
-             type_of_waste %in% input$waste_type_filter,
-             mass_change > 0)
-  })
-  
-  # Mass Change by Year
+
   output$inputTreatmentByYear <- renderPlotly({
-    
-    df <- filtered_input_data() |>  mutate(year = factor(year))
-    
-    plot_ly(
-      df,
-      x = ~year,
-      y = ~mass_change,
-      type = 'bar',
-      color = ~type_of_waste,
-      colors = waste_colors,
-      text = ~ paste(
-        "Year:",
-        year,
-        "<br>Mass Change:",
-        mass_change,
-        "tons",
-        "<br>Type of Waste:",
-        type_of_waste
-      ),
-      hoverinfo = 'text',
-      textposition = 'inside',
-      marker = list(
-        line = list(
-          width = 0.6,    # Border thickness
-          color = 'black' # Border color
-        )
-      )
-    ) |>
-      config(
-        toImageButtonOptions = list(
-          format = 'svg', # one of png, svg, jpeg, webp
-          filename = 'trt_input_treatment_by_year',
-          width = 1080,
-          scale = 2
-        )
-      ) |> 
-      layout(
-        #title = "Mass Change During Treatment Over the Years by Waste Type",
-        barmode = 'stack',
-        xaxis = list(title = "Year"),
-        yaxis = list(title = "Total Mass Change"),
-        legend = list(title=list(text='Type of Waste'))
-      )
-  })
-  
-  ### Management ----
-  
-  # Select the dataset
-  current_dataset <- reactive({
-    if (input$dataset_selector == "data_2020_2024") {
-      return(trt_management_data)
-    } else {
-      return(trt_management_22_23_24)
+    yr <- input$year_filter
+    if (length(yr) != 2L || any(is.na(yr))) {
+      return(empty_plot())
     }
+
+    df <- trt_input_treatment_data |>
+      filter(year >= yr[1L], year <= yr[2L])
+
+    if (length(input$waste_type_filter) > 0L) {
+      df <- df |> filter(type_of_waste %in% input$waste_type_filter)
+    }
+
+    plot_diverging_mass_change(
+      df = df,
+      year_col = "year",
+      value_col = "mass_change",
+      type_col = "type_of_waste",
+      filename = "trt_input_treatment_by_year"
+    )
   })
-  
-  # Update filters
+
+  ### Management ----
+  current_dataset_key <- reactive({
+    if (identical(input$dataset_selector, "data_2022_2024")) "data_2022_2024" else "data_2020_2024"
+  })
+
+  current_spec <- reactive({
+    trt_mgmt_specs[[current_dataset_key()]]
+  })
+
+  current_dataset <- reactive({
+    if (current_dataset_key() == "data_2020_2024") trt_management_data else trt_management_22_23_24
+  })
+
   observe({
-    
     data <- current_dataset()
-    
-    # Update year slider based on dataset
+    spec <- current_spec()
+    dest_cols <- names(spec$cols)
+
     yrs <- range(data$year, na.rm = TRUE)
     updateSliderInput(session, "year_filter_mgmt",
                       min = yrs[1], max = yrs[2], value = yrs)
-    
-    # Filter data by current year range
-    year_filtered <- data |>
-      filter(year >= min(data$year, na.rm = TRUE) & 
-               year <= max(data$year, na.rm = TRUE))
-    
-    # Calculate total mass based on dataset type
-    if (input$dataset_selector == "data_2020_2024") {
-      waste_types_ranked <- year_filtered |>
-        group_by(input_waste_name) |>
-        summarise(total = sum(waste_handed_to_collectors_RS + waste_delivered_to_operators_RS + 
-                                waste_sent_to_EU + waste_sent_to_non_EU, na.rm = TRUE),
-                  .groups = 'drop') |>
-        arrange(desc(total)) |>
-        pull(input_waste_name)
-    } else {
-      waste_types_ranked <- year_filtered |>
-        group_by(input_waste_name) |>
-        summarise(total = sum(waste_sent_to_collector_SI + waste_sent_to_treatment_operator + 
-                                waste_sent_to_EU_member_states + waste_sent_to_non_EU_countries +
-                                waste_sent_to_self_storage_end_year + waste_sent_to_no_further_management, 
-                              na.rm = TRUE),
-                  .groups = 'drop') |>
-        arrange(desc(total)) |>
-        pull(input_waste_name)
-    }
-    
-    # Select the waste type with most volume as default
-    default_waste <- waste_types_ranked[1]
-    
-    # Update waste type filter
+
+    ranked_wastes <- data |>
+      mutate(.total_sent = sum_cols(data, dest_cols)) |>
+      group_by(input_waste_name) |>
+      summarise(total = sum(.total_sent, na.rm = TRUE), .groups = "drop") |>
+      arrange(desc(total)) |>
+      pull(input_waste_name)
+
+    default_waste <- if (length(ranked_wastes) > 0L) ranked_wastes[[1L]] else NULL
+
     updateSelectizeInput(
       session,
       "waste_type_filter_mgmt",
-      choices = waste_types_ranked,
-      selected = default_waste,
-      options = list(plugins = list('remove_button'))
+      choices = ranked_wastes,
+      selected = default_waste
     )
-    
-    # Find regions that have this waste type
-    if (input$dataset_selector == "data_2020_2024") {
-      regions_with_waste <- year_filtered |>
-        filter(input_waste_name == default_waste) |>
+
+    regions_ranked <- if (!is.null(default_waste)) {
+      sub_w <- data |> filter(input_waste_name == default_waste)
+      sub_w |>
+        mutate(.total_sent = sum_cols(sub_w, dest_cols)) |>
         group_by(statistical_region) |>
-        summarise(total = sum(waste_handed_to_collectors_RS + waste_delivered_to_operators_RS + 
-                                waste_sent_to_EU + waste_sent_to_non_EU, na.rm = TRUE),
-                  .groups = 'drop') |>
+        summarise(total = sum(.total_sent, na.rm = TRUE), .groups = "drop") |>
         arrange(desc(total)) |>
         pull(statistical_region)
     } else {
-      regions_with_waste <- year_filtered |>
-        filter(input_waste_name == default_waste) |>
-        group_by(statistical_region) |>
-        summarise(total = sum(waste_sent_to_collector_SI + waste_sent_to_treatment_operator + 
-                                waste_sent_to_EU_member_states + waste_sent_to_non_EU_countries +
-                                waste_sent_to_self_storage_end_year + waste_sent_to_no_further_management, 
-                              na.rm = TRUE),
-                  .groups = 'drop') |>
-        arrange(desc(total)) |>
-        pull(statistical_region)
+      character(0)
     }
-    
-    # Select the region with most volume for this waste type
-    default_region <- regions_with_waste[1]
-    
-    # Update region filter
+
+    default_region <- if (length(regions_ranked) > 0L) regions_ranked[[1L]] else NULL
+
     updateSelectizeInput(
       session,
       "region_filter_mgmt",
-      choices = sort(unique(data$statistical_region)),
-      selected = default_region,
-      options = list(plugins = list('remove_button'))
+      choices = sort(unique(na.omit(data$statistical_region))),
+      selected = default_region
     )
-    
-    # Update treatment operation filter (only for 2022-2024 data)
-    if (input$dataset_selector == "data_2022_2024") {
-      
-      treatment_ops <- year_filtered |> 
-        filter(input_waste_name == default_waste) |> 
-        pull(treatment_operation) |>
-        unique() |> 
-        sort()
-      
+
+    if (current_dataset_key() == "data_2022_2024") {
       updateSelectizeInput(
         session,
         "treatment_operation_filter",
-        choices = treatment_ops,
-        selected = treatment_ops,
-        options = list(plugins = list('remove_button'))
+        choices = sort(unique(na.omit(data$treatment_operation))),
+        selected = NULL
       )
-      
-      futher_treatment <- year_filtered |> 
-        filter(input_waste_name == default_waste) |> 
-        pull(further_treatment_envisaged) |>
-        unique() |> 
-        sort()
-      
-      # Update further treatment filter (only for 2022-2024 data)
       updateSelectizeInput(
         session,
         "further_treatment_filter",
-        choices = futher_treatment,
-        selected = futher_treatment,
-        options = list(plugins = list('remove_button'))
+        choices = sort(unique(na.omit(data$further_treatment_envisaged))),
+        selected = NULL
       )
     }
   })
-  
-  # Reactive update: when waste type changes
-  observeEvent(input$waste_type_filter_mgmt, {
-    if (length(input$waste_type_filter_mgmt) > 0) {
-      data <- current_dataset()
-      
-      filtered_by_waste <- data |> 
-        filter(
-          year >= input$year_filter_mgmt[1] & year <= input$year_filter_mgmt[2],
-          input_waste_name %in% input$waste_type_filter_mgmt
-        )
-      
-      compatible_regions <- filtered_by_waste |> 
-        pull(statistical_region) |>
-        unique() |>
-        sort()
-      
-      updateSelectizeInput(
-        session,
-        "region_filter_mgmt",
-        choices = compatible_regions,
-        selected = intersect(input$region_filter_mgmt, compatible_regions)
-      )
-      
-      # For 2022-2024 data, also update treatment operations and further treatment
-      if (input$dataset_selector == "data_2022_2024") {
-        compatible_treatments <- filtered_by_waste |> 
-          pull(treatment_operation) |> 
-          unique() |> 
-          sort()
-        
-        updateSelectizeInput(
-          session,
-          "treatment_operation_filter",
-          choices = compatible_treatments,
-          selected = intersect(input$treatment_operation_filter, compatible_treatments)
-        )
-        
-        compatible_further <- filtered_by_waste |> 
-          pull(further_treatment_envisaged) |> 
-          unique() |> 
-          sort()
-        
-        updateSelectizeInput(
-          session,
-          "further_treatment_filter",
-          choices = compatible_further,
-          selected = intersect(input$further_treatment_filter, compatible_further)
-        )
-      }
-    }
-  }, ignoreInit = TRUE)
-  
-  # Reactive update: when region changes, update compatible waste types and treatments
-  observeEvent(input$region_filter_mgmt, {
-    if (length(input$region_filter_mgmt) > 0) {
-      data <- current_dataset()
-      
-      filtered_by_region <- data |>
-        filter(
-          year >= input$year_filter_mgmt[1] & year <= input$year_filter_mgmt[2],
-          statistical_region %in% input$region_filter_mgmt
-        )
-      
-      # Update compatible waste types
-      compatible_wastes <- filtered_by_region |>
-        pull(input_waste_name) |>
-        unique() |>
-        sort()
-      
-      updateSelectizeInput(
-        session,
-        "waste_type_filter_mgmt",
-        choices = compatible_wastes,
-        selected = intersect(input$waste_type_filter_mgmt, compatible_wastes)
-      )
-      
-      # For 2022-2024 data, update treatment operations and further treatment
-      if (input$dataset_selector == "data_2022_2024") {
-        compatible_treatments <- filtered_by_region |>
-          pull(treatment_operation) |>
-          unique() |>
-          sort()
-        
-        updateSelectizeInput(
-          session,
-          "treatment_operation_filter",
-          choices = compatible_treatments,
-          selected = intersect(input$treatment_operation_filter, compatible_treatments)
-        )
-        
-        compatible_further <- filtered_by_region |>
-          pull(further_treatment_envisaged) |>
-          unique() |>
-          sort()
-        
-        updateSelectizeInput(
-          session,
-          "further_treatment_filter",
-          choices = compatible_further,
-          selected = intersect(input$further_treatment_filter, compatible_further)
-        )
-      }
-    }
-  }, ignoreInit = TRUE)
-  
-  # Reactive update: when treatment operation changes (for 2022-2024 only)
-  observeEvent(input$treatment_operation_filter, {
-    if (input$dataset_selector == "data_2022_2024" && length(input$treatment_operation_filter) > 0) {
-      data <- current_dataset()
-      
-      filtered_by_treatment <- data |>
-        filter(
-          year >= input$year_filter_mgmt[1] & year <= input$year_filter_mgmt[2],
-          treatment_operation %in% input$treatment_operation_filter
-        )
-      
-      # Update compatible waste types
-      compatible_wastes <- filtered_by_treatment |>
-        pull(input_waste_name) |>
-        unique() |>
-        sort()
-      
-      updateSelectizeInput(
-        session,
-        "waste_type_filter_mgmt",
-        choices = compatible_wastes,
-        selected = intersect(input$waste_type_filter_mgmt, compatible_wastes)
-      )
-      
-      # Update compatible further treatment
-      compatible_further <- filtered_by_treatment |>
-        pull(further_treatment_envisaged) |>
-        unique() |>
-        sort()
-      
-      updateSelectizeInput(
-        session,
-        "further_treatment_filter",
-        choices = compatible_further,
-        selected = intersect(input$further_treatment_filter, compatible_further)
-      )
-    }
-  }, ignoreInit = TRUE)
-  
-  # Filter data based on user input
+
   filtered_treatment_management_data <- reactive({
     data <- current_dataset()
-    
-    if (input$dataset_selector == "data_2020_2024") {
-      data |>
-        filter(
-          year >= input$year_filter_mgmt[1] & year <= input$year_filter_mgmt[2],
-          input_waste_name %in% input$waste_type_filter_mgmt,
-          statistical_region %in% input$region_filter_mgmt
-        )
-    } else {
-      data |>
-        filter(
-          year >= input$year_filter_mgmt[1] & year <= input$year_filter_mgmt[2],
-          input_waste_name %in% input$waste_type_filter_mgmt,
-          statistical_region %in% input$region_filter_mgmt,
-          treatment_operation %in% input$treatment_operation_filter,
-          further_treatment_envisaged %in% input$further_treatment_filter
-        )
+    yr <- input$year_filter_mgmt
+    if (length(yr) != 2L || any(is.na(yr)) ||
+        length(input$waste_type_filter_mgmt) == 0L ||
+        length(input$region_filter_mgmt) == 0L) {
+      return(data[0L, , drop = FALSE])
     }
+
+    res <- data |>
+      filter(
+        year >= yr[1L], year <= yr[2L],
+        input_waste_name %in% input$waste_type_filter_mgmt,
+        statistical_region %in% input$region_filter_mgmt
+      )
+
+    if (current_dataset_key() == "data_2022_2024") {
+      if (length(input$treatment_operation_filter) > 0L) {
+        res <- res |> filter(treatment_operation %in% input$treatment_operation_filter)
+      }
+      if (length(input$further_treatment_filter) > 0L) {
+        res <- res |> filter(further_treatment_envisaged %in% input$further_treatment_filter)
+      }
+    }
+    res
   })
-  
-  # Prepare data for Sankey diagram (adapts to dataset)
+
   sankey_data <- reactive({
     data <- filtered_treatment_management_data()
-    
-    if (input$dataset_selector == "data_2020_2024") {
-      # Original 2020-2024 logic: Input → Output → Destination
-      
-      # Flow 1: Input to output waste
+    if (nrow(data) == 0L) {
+      return(data.frame(source = character(0), target = character(0), value = numeric(0),
+                        stringsAsFactors = FALSE))
+    }
+
+    spec <- current_spec()
+    dest_cols <- names(spec$cols)
+    dest_map <- spec$cols
+    data$.total_sent <- sum_cols(data, dest_cols)
+
+    if (current_dataset_key() == "data_2020_2024") {
       input_to_output <- data |>
         group_by(input_waste_name, output_waste_name) |>
-        summarise(
-          total_mass = sum(waste_handed_to_collectors_RS + waste_delivered_to_operators_RS + 
-                             waste_sent_to_EU + waste_sent_to_non_EU, na.rm = TRUE),
-          .groups = 'drop'
-        ) |>
-        filter(total_mass > 0) |>
+        summarise(value = sum(.total_sent, na.rm = TRUE), .groups = "drop") |>
+        filter(value > 0) |>
         mutate(
           source = paste0(input_waste_name, " (Input)"),
           target = paste0(output_waste_name, " (Output)")
         ) |>
-        select(source, target, value = total_mass)
-      
-      # Flow 2: Output waste to destinations
+        select(source, target, value)
+
       output_to_destination <- data |>
-        select(output_waste_name, waste_handed_to_collectors_RS, 
-               waste_delivered_to_operators_RS, waste_sent_to_EU, waste_sent_to_non_EU) |>
-        pivot_longer(
-          cols = c(waste_handed_to_collectors_RS, waste_delivered_to_operators_RS, 
-                   waste_sent_to_EU, waste_sent_to_non_EU),
-          names_to = "destination",
-          values_to = "value"
-        ) |>
+        select(output_waste_name, all_of(dest_cols)) |>
+        pivot_longer(cols = all_of(dest_cols), names_to = "destination", values_to = "value") |>
         mutate(
-          destination = case_when(
-            destination == "waste_handed_to_collectors_RS" ~ "Collectors (Slovenia)",
-            destination == "waste_delivered_to_operators_RS" ~ "Treatment Operators (Slovenia)",
-            destination == "waste_sent_to_EU" ~ "EU Member States",
-            destination == "waste_sent_to_non_EU" ~ "Non-EU Countries",
-            TRUE ~ destination
-          ),
-          source = paste0(output_waste_name, " (Output)")
+          source = paste0(output_waste_name, " (Output)"),
+          target = dplyr::recode(destination, !!!dest_map)
         ) |>
-        group_by(source, destination) |>
-        summarise(value = sum(value, na.rm = TRUE), .groups = 'drop') |>
-        filter(value > 0) |>
-        rename(target = destination)
-      
-      # Combine both flow levels
-      all_flows <- bind_rows(input_to_output, output_to_destination)
-      
+        group_by(source, target) |>
+        summarise(value = sum(value, na.rm = TRUE), .groups = "drop") |>
+        filter(value > 0)
+
+      bind_rows(input_to_output, output_to_destination)
     } else {
-      # 2022-2024 logic: Input → Treatment → Output → Further Treatment → Destination
-      
-      # Flow 1: Input waste to Treatment Operation
       input_to_treatment <- data |>
         group_by(input_waste_name, treatment_operation) |>
-        summarise(
-          total_mass = sum(waste_sent_to_collector_SI + waste_sent_to_treatment_operator + 
-                             waste_sent_to_EU_member_states + waste_sent_to_non_EU_countries +
-                             waste_sent_to_self_storage_end_year + waste_sent_to_no_further_management, 
-                           na.rm = TRUE),
-          .groups = 'drop'
-        ) |>
-        filter(total_mass > 0) |>
+        summarise(value = sum(.total_sent, na.rm = TRUE), .groups = "drop") |>
+        filter(value > 0) |>
         mutate(
           source = paste0(input_waste_name, " (Input)"),
           target = operation_node(treatment_operation)
         ) |>
-        select(source, target, value = total_mass)
-      
-      # Flow 2: Treatment Operation to Output waste
+        select(source, target, value)
+
       treatment_to_output <- data |>
         group_by(treatment_operation, output_waste_name) |>
-        summarise(
-          total_mass = sum(waste_sent_to_collector_SI + waste_sent_to_treatment_operator + 
-                             waste_sent_to_EU_member_states + waste_sent_to_non_EU_countries +
-                             waste_sent_to_self_storage_end_year + waste_sent_to_no_further_management, 
-                           na.rm = TRUE),
-          .groups = 'drop'
-        ) |>
-        filter(total_mass > 0) |>
+        summarise(value = sum(.total_sent, na.rm = TRUE), .groups = "drop") |>
+        filter(value > 0) |>
         mutate(
           source = operation_node(treatment_operation),
           target = paste0(output_waste_name, " (Output)")
         ) |>
-        select(source, target, value = total_mass)
-      
-      # Flow 3: Output waste to Further Treatment
+        select(source, target, value)
+
       output_to_further <- data |>
         group_by(output_waste_name, further_treatment_envisaged) |>
-        summarise(
-          total_mass = sum(waste_sent_to_collector_SI + waste_sent_to_treatment_operator + 
-                             waste_sent_to_EU_member_states + waste_sent_to_non_EU_countries +
-                             waste_sent_to_self_storage_end_year + waste_sent_to_no_further_management, 
-                           na.rm = TRUE),
-          .groups = 'drop'
-        ) |>
-        filter(total_mass > 0) |>
+        summarise(value = sum(.total_sent, na.rm = TRUE), .groups = "drop") |>
+        filter(value > 0) |>
         mutate(
           source = paste0(output_waste_name, " (Output)"),
           target = paste0(further_treatment_envisaged, " (Further Treatment)")
         ) |>
-        select(source, target, value = total_mass)
-      
-      # Flow 4: Further Treatment to Destinations
+        select(source, target, value)
+
       further_to_destination <- data |>
-        select(further_treatment_envisaged, waste_sent_to_collector_SI, waste_sent_to_treatment_operator,
-               waste_sent_to_EU_member_states, waste_sent_to_non_EU_countries,
-               waste_sent_to_self_storage_end_year, waste_sent_to_no_further_management) |>
-        pivot_longer(
-          cols = c(waste_sent_to_collector_SI, waste_sent_to_treatment_operator,
-                   waste_sent_to_EU_member_states, waste_sent_to_non_EU_countries,
-                   waste_sent_to_self_storage_end_year, waste_sent_to_no_further_management),
-          names_to = "destination",
-          values_to = "value"
-        ) |>
+        select(further_treatment_envisaged, all_of(dest_cols)) |>
+        pivot_longer(cols = all_of(dest_cols), names_to = "destination", values_to = "value") |>
         mutate(
-          destination = case_when(
-            destination == "waste_sent_to_collector_SI" ~ "Collectors (Slovenia)",
-            destination == "waste_sent_to_treatment_operator" ~ "Treatment Operators (Slovenia)",
-            destination == "waste_sent_to_EU_member_states" ~ "EU Member States",
-            destination == "waste_sent_to_non_EU_countries" ~ "Non-EU Countries",
-            destination == "waste_sent_to_self_storage_end_year" ~ "Self Storage",
-            destination == "waste_sent_to_no_further_management" ~ "No Further Management",
-            TRUE ~ destination
-          ),
-          source = paste0(further_treatment_envisaged, " (Further Treatment)")
+          source = paste0(further_treatment_envisaged, " (Further Treatment)"),
+          target = dplyr::recode(destination, !!!dest_map)
         ) |>
-        group_by(source, destination) |>
-        summarise(value = sum(value, na.rm = TRUE), .groups = 'drop') |>
-        filter(value > 0) |>
-        rename(target = destination)
-      
-      # Combine all flow levels
-      all_flows <- bind_rows(input_to_treatment, treatment_to_output, output_to_further, further_to_destination)
+        group_by(source, target) |>
+        summarise(value = sum(value, na.rm = TRUE), .groups = "drop") |>
+        filter(value > 0)
+
+      bind_rows(input_to_treatment, treatment_to_output, output_to_further, further_to_destination)
     }
-    
-    return(all_flows)
   })
-  
-  # Create Sankey diagram
+
+  output$sankeyMgmtLegend <- renderUI({
+    stages <- current_spec()$stages
+    pills <- lapply(names(stages), function(key) {
+      tags$span(
+        class = "sankey-pill",
+        tags$span(
+          class = "sankey-swatch",
+          style = paste0("background-color:", unname(PALETTES$sankey_stages[[key]]), ";")
+        ),
+        unname(stages[[key]])
+      )
+    })
+    tags$div(class = "sankey-legend", pills)
+  })
+
   output$sankeyManagement <- renderPlotly({
-    req(nrow(sankey_data()) > 0)
-    
     sankey_df <- sankey_data()
-    
-    # Create unique nodes from all sources and targets
+    if (is.null(sankey_df) || nrow(sankey_df) == 0L) {
+      return(empty_plot())
+    }
+
     all_nodes <- unique(c(sankey_df$source, sankey_df$target))
-    
-    # Create links with node indices
     links <- sankey_df |>
       mutate(
-        source_idx = match(source, all_nodes) - 1,  # 0-indexed for plotly
-        target_idx = match(target, all_nodes) - 1
+        source_idx = match(source, all_nodes) - 1L,
+        target_idx = match(target, all_nodes) - 1L
       )
-    
-    # Assign colors based on node type
-    node_colors <- sapply(all_nodes, function(node) {
-      destinations <- c("Collectors (Slovenia)", "Treatment Operators (Slovenia)", 
-                        "EU Member States", "Non-EU Countries", "Self Storage", 
-                        "No Further Management")
-      
+
+    node_colors <- vapply(all_nodes, function(node) {
       if (grepl("\\(Input\\)$", node)) {
-        return("#3498db")  # Blue for input waste
+        unname(PALETTES$sankey_stages[["Input"]])
       } else if (grepl("\\(Treatment\\)$", node)) {
-        return("#f39c12")  # Orange for treatment operations
+        unname(PALETTES$sankey_stages[["Treatment"]])
       } else if (grepl("\\(Output\\)$", node)) {
-        return("#2ecc71")  # Green for output waste
+        unname(PALETTES$sankey_stages[["Output"]])
       } else if (grepl("\\(Further Treatment\\)$", node)) {
-        return("#9b59b6")  # Purple for further treatment
-      } else if (node %in% destinations) {
-        return("#e74c3c")  # Red for destinations
+        unname(PALETTES$sankey_stages[["Further"]])
+      } else if (node %in% all_mgmt_destinations) {
+        unname(PALETTES$sankey_stages[["Destination"]])
       } else {
-        return("#95a5a6")  # Gray for unknown
+        unname(PALETTES$sankey_stages[["Other"]])
       }
-    })
-    
-    # Create title based on dataset
-    if (input$dataset_selector == "data_2020_2024") {
-      title_text <- paste0("Waste Management Flow (", 
-                           input$year_filter_mgmt[1], "-", 
-                           input$year_filter_mgmt[2], ")<br>",
-                           "<sup style='font-size: 10px;'>Blue: Input Waste | Green: Output Waste | Red: Destinations</sup>")
-    } else {
-      title_text <- paste0("Waste Transformation & Management Flow (", 
-                           input$year_filter_mgmt[1], "-", 
-                           input$year_filter_mgmt[2], ")<br>",
-                           "<sup style='font-size: 10px;'>Blue: Input | Orange: Treatment | Green: Output | Purple: Further Treatment | Red: Destinations</sup>")
-    }
-    
-    # Create Sankey plot
+    }, character(1), USE.NAMES = FALSE)
+
+    node_labels <- vapply(all_nodes, function(node) {
+      if (node %in% all_mgmt_destinations) {
+        return(node)
+      }
+      base <- sub("\\s*\\((Input|Treatment|Output|Further Treatment)\\)$", "", node)
+      abbreviate_waste_label(base, max_chars = 32)
+    }, character(1), USE.NAMES = FALSE)
+
     plot_ly(
       type = "sankey",
       orientation = "h",
       node = list(
-        label = all_nodes,
+        label = node_labels,
+        customdata = all_nodes,
+        hovertemplate = "%{customdata}<br>%{value:,.1f} tons<extra></extra>",
         color = node_colors,
         pad = 15,
         thickness = 20,
-        line = list(color = "black", width = 0.5)
+        line = list(color = "#1f2937", width = 0.5)
       ),
       link = list(
         source = links$source_idx,
         target = links$target_idx,
         value = links$value,
-        label = paste0(round(links$value, 2), " tons")
+        color = "rgba(100, 116, 139, 0.28)",
+        hovertemplate = "%{source.customdata} \u2192 %{target.customdata}<br>%{value:,.1f} tons<extra></extra>"
       )
     ) |>
-      layout(
-        title = list(
-          text = title_text,
-          font = list(size = 16)
-        ),
-        font = list(size = 11),
-        margin = list(l = 20, r = 20, t = 80, b = 20)
+      apply_plot_theme(
+        kind = "sankey",
+        legend_position = "none",
+        filename = paste0("trt_management_sankey_", current_dataset_key())
       )
   })
-  
-  # Summary table 
+
   output$wasteSummaryTable <- renderTable({
     data <- filtered_treatment_management_data()
-    
-    if (input$dataset_selector == "data_2020_2024") {
-      # 2020-2023 summary
-      summary <- data |>
-        group_by(input_waste_name) |>
-        summarise(
-          `Collectors (Slovenia)` = round(sum(waste_handed_to_collectors_RS, na.rm = TRUE), 2),
-          `Treatment Operators (Slovenia)` = round(sum(waste_delivered_to_operators_RS, na.rm = TRUE), 2),
-          `EU Member States` = round(sum(waste_sent_to_EU, na.rm = TRUE), 2),
-          `Non-EU Countries` = round(sum(waste_sent_to_non_EU, na.rm = TRUE), 2),
-          `Total (tons)` = round(sum(waste_handed_to_collectors_RS + waste_delivered_to_operators_RS + 
-                                       waste_sent_to_EU + waste_sent_to_non_EU, na.rm = TRUE), 2),
-          .groups = 'drop'
-        ) |>
-        rename(`Input Waste Type` = input_waste_name) |>
-        arrange(desc(`Total (tons)`))
-      
-      # Add totals row
-      totals_row <- data.frame(
-        `Input Waste Type` = "TOTAL",
-        `Collectors (Slovenia)` = round(sum(data$waste_handed_to_collectors_RS, na.rm = TRUE), 2),
-        `Treatment Operators (Slovenia)` = round(sum(data$waste_delivered_to_operators_RS, na.rm = TRUE), 2),
-        `EU Member States` = round(sum(data$waste_sent_to_EU, na.rm = TRUE), 2),
-        `Non-EU Countries` = round(sum(data$waste_sent_to_non_EU, na.rm = TRUE), 2),
-        `Total (tons)` = round(sum(data$waste_handed_to_collectors_RS + data$waste_delivered_to_operators_RS +
-                                     data$waste_sent_to_EU + data$waste_sent_to_non_EU, na.rm = TRUE), 2),
-        check.names = FALSE
-      )
-
-    } else {
-      # 2022-2023 summary
-      summary <- data |>
-        group_by(input_waste_name) |>
-        summarise(
-          `Collectors (SI)` = round(sum(waste_sent_to_collector_SI, na.rm = TRUE), 2),
-          `Treatment Operators (SI)` = round(sum(waste_sent_to_treatment_operator, na.rm = TRUE), 2),
-          `EU Member States` = round(sum(waste_sent_to_EU_member_states, na.rm = TRUE), 2),
-          `Non-EU Countries` = round(sum(waste_sent_to_non_EU_countries, na.rm = TRUE), 2),
-          `Self Storage` = round(sum(waste_sent_to_self_storage_end_year, na.rm = TRUE), 2),
-          `No Further Mgmt` = round(sum(waste_sent_to_no_further_management, na.rm = TRUE), 2),
-          `Total (tons)` = round(sum(waste_sent_to_collector_SI + waste_sent_to_treatment_operator + 
-                                       waste_sent_to_EU_member_states + waste_sent_to_non_EU_countries +
-                                       waste_sent_to_self_storage_end_year + waste_sent_to_no_further_management, 
-                                     na.rm = TRUE), 2),
-          .groups = 'drop'
-        ) |>
-        rename(`Input Waste Type` = input_waste_name) |>
-        arrange(desc(`Total (tons)`))
-      
-      # Add totals row
-      totals_row <- data.frame(
-        `Input Waste Type` = "TOTAL",
-        `Collectors (SI)` = round(sum(data$waste_sent_to_collector_SI, na.rm = TRUE), 2),
-        `Treatment Operators (SI)` = round(sum(data$waste_sent_to_treatment_operator, na.rm = TRUE), 2),
-        `EU Member States` = round(sum(data$waste_sent_to_EU_member_states, na.rm = TRUE), 2),
-        `Non-EU Countries` = round(sum(data$waste_sent_to_non_EU_countries, na.rm = TRUE), 2),
-        `Self Storage` = round(sum(data$waste_sent_to_self_storage_end_year, na.rm = TRUE), 2),
-        `No Further Mgmt` = round(sum(data$waste_sent_to_no_further_management, na.rm = TRUE), 2),
-        `Total (tons)` = round(sum(data$waste_sent_to_collector_SI + data$waste_sent_to_treatment_operator + 
-                                     data$waste_sent_to_EU_member_states + data$waste_sent_to_non_EU_countries +
-                                     data$waste_sent_to_self_storage_end_year + data$waste_sent_to_no_further_management, 
-                                   na.rm = TRUE), 2),
-        check.names = FALSE
-      )
+    if (is.null(data) || nrow(data) == 0L) {
+      return(data.frame(Message = "No data matches the current filters.", stringsAsFactors = FALSE))
     }
-    
-    # Combine summary with totals
-    final_summary <- bind_rows(summary, totals_row)
-    
-    return(final_summary)
-  }, striped = TRUE, hover = TRUE, bordered = TRUE, spacing = 'xs')
-  
-  
+
+    dest_map <- current_spec()$cols
+    dest_cols <- names(dest_map)
+
+    summary_df <- data |>
+      mutate(`Total (tons)` = sum_cols(data, dest_cols)) |>
+      group_by(input_waste_name) |>
+      summarise(
+        across(all_of(dest_cols), \(x) sum(x, na.rm = TRUE)),
+        `Total (tons)` = sum(`Total (tons)`, na.rm = TRUE),
+        .groups = "drop"
+      ) |>
+      rename(!!!setNames(dest_cols, unname(dest_map)), `Input Waste Type` = input_waste_name) |>
+      arrange(desc(`Total (tons)`))
+
+    totals_row <- summary_df |>
+      summarise(across(where(is.numeric), \(x) sum(x, na.rm = TRUE))) |>
+      mutate(`Input Waste Type` = "TOTAL", .before = 1L)
+
+    format_summary_table(bind_rows(summary_df, totals_row))
+  }, striped = FALSE, hover = TRUE, bordered = FALSE, spacing = "m")
 })
