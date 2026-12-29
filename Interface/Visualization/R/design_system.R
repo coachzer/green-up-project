@@ -2,6 +2,16 @@
 # Centralizes typography, high-contrast palettes, plotly theming, chart
 # builders, label abbreviation, layout helpers, and numeric formatting.
 
+if (!exists("REGION_NAMES", inherits = TRUE)) {
+  design_file <- sys.frame(1)$ofile
+  schema_file <- if (is.null(design_file)) {
+    "R/dataset_schema.R"
+  } else {
+    file.path(dirname(design_file), "dataset_schema.R")
+  }
+  source(schema_file)
+}
+
 DASHBOARD_FONT <- "Arial, Helvetica, sans-serif"
 
 .received_source_palette <- c(
@@ -77,14 +87,7 @@ PALETTES <- list(
     "Waste Treatment Residues"      = "#DE8F05",
     "Municipal Waste"               = "#483E8C"
   ),
-  regions = setNames(
-    c(
-      "#0173B2", "#DE8F05", "#029E73", "#C73E1D", "#483E8C", "#8B4513",
-      "#CC78BC", "#5C6773", "#8E9B2E", "#2B9EB3", "#E09F5A", "#66A67B",
-      "#9CA3AF"
-    ),
-    unname(REGION_NAMES)
-  ),
+  regions = REGION_COLORS,
   municipal = c("#0173B2", "#DE8F05", "#029E73", "#483E8C", "#C73E1D",
                 "#2B9EB3", "#8B4513", "#CC78BC", "#5C6773", "#8E9B2E"),
   generation_combined = c(
@@ -168,7 +171,7 @@ classify_material_group <- function(x) {
   out <- rep(NA_character_, length(codes))
   is_wood <- !is.na(codes) & (
     codes %in% WOOD_EWC_CODES |
-      (grepl("^03 01 [0-9]{2}\\*?$", codes, perl = TRUE) & codes != "03 01 04*")
+      (is_in_scope_code(codes) & grepl("^03 01 ", codes))
   )
   out[is_wood] <- "Pure Wood"
   out[!is.na(codes) & codes == BULKY_MUNICIPAL_EWC_CODE] <- "Bulky Municipal (20 03 07)"

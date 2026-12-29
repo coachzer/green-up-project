@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # Check that every combined CSV on disk matches the schema shared by the
-# pipeline and the Shiny app, and that the validator rejects schema drift.
+# pipeline and the Shiny app, and that the helpers reject schema drift.
 
 source("Interface/Visualization/R/dataset_schema.R")
 
@@ -40,6 +40,12 @@ expect_schema_error(
   "unexpected: unexpected_column"
 )
 
+duplicate_col <- cbind(sample, year = sample$year)
+expect_schema_error(
+  validate_combined_dataset(name, duplicate_col),
+  "duplicated column name(s)"
+)
+
 wrong_type <- sample
 wrong_type$year <- as.character(wrong_type$year)
 expect_schema_error(
@@ -47,4 +53,37 @@ expect_schema_error(
   "year expected numeric"
 )
 
-cat("PASS: schema validation rejects missing, extra and wrong-type columns\n")
+wrong_region <- sample
+wrong_region$statistical_region[1] <- "OBALNOKRAŠKA"
+expect_schema_error(
+  validate_combined_dataset(name, wrong_region),
+  "unknown statistical_region value(s)"
+)
+
+expect_schema_error(
+  read_combined_dataset(name, data_dir = tempdir()),
+  "Missing combined dataset"
+)
+
+# All-NA columns must round-trip with the schema's declared types, not readr guesses.
+tmp <- tempfile("schema-check-")
+dir.create(tmp)
+all_na <- sample
+all_na$waste_sent_to_self_storage_end_year <- NA_real_
+write_combined_dataset(name, all_na, data_dir = tmp)
+roundtrip <- read_combined_dataset(name, data_dir = tmp)
+stopifnot(
+  is.numeric(roundtrip$waste_sent_to_self_storage_end_year),
+  all(is.na(roundtrip$waste_sent_to_self_storage_end_year))
+)
+unlink(tmp, recursive = TRUE)
+
+stopifnot(
+  identical(normalize_region("OBALNOKRAŠKA"), "OBALNO-KRAŠKA"),
+  is_in_scope_code("03 01 05"),
+  !is_in_scope_code("03 01 04"),
+  !is_in_scope_code("03 01 04*"),
+  !is_in_scope_code(NA_character_)
+)
+
+cat("PASS: schema validation rejects drift and round-trips all-NA columns\n")

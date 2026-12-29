@@ -679,21 +679,7 @@ combined_data <- combined_data |>
 # export the combined generation data to the data folder
 write_combined_dataset("gnr_combined", combined_data)
 
-region_colors <- c(
-  "GORENJSKA" = "#1f77b4",              # Blue
-  "GORIŠKA" = "#ff7f0e",                # Orange
-  "JUGOVZHODNA SLOVENIJA" = "#2ca02c",  # Green
-  "KOROŠKA" = "#d62728",                # Red
-  "OBALNO-KRAŠKA" = "#9467bd",          # Purple
-  "OSREDNJESLOVENSKA" = "#8c564b",      # Brown
-  "PODRAVSKA" = "#e377c2",              # Pink
-  "POMURSKA" = "#7f7f7f",               # Gray
-  "POSAVSKA" = "#bcbd22",               # Olive
-  "PRIMORSKO-NOTRANJSKA" = "#17becf",   # Cyan
-  "SAVINJSKA" = "#ffbb78",              # Light Orange
-  "ZASAVSKA" = "#98df8a",               # Light Green
-  "NEOPREDELJENO" = "#c7c7c7"           # Light Gray (unspecified)
-)
+region_colors <- REGION_COLORS
 
 initial_stock <- combined_data  |> 
   filter(year == max(year))  |> 

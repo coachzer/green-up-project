@@ -35,6 +35,22 @@ REGION_NAMES <- c(
   NEOPREDELJENO = "NEOPREDELJENO"
 )
 
+REGION_COLORS <- c(
+  "GORENJSKA" = "#0173B2",
+  "GORIŠKA" = "#DE8F05",
+  "JUGOVZHODNA SLOVENIJA" = "#029E73",
+  "KOROŠKA" = "#C73E1D",
+  "OBALNO-KRAŠKA" = "#483E8C",
+  "OSREDNJESLOVENSKA" = "#8B4513",
+  "PODRAVSKA" = "#CC78BC",
+  "POMURSKA" = "#5C6773",
+  "POSAVSKA" = "#8E9B2E",
+  "PRIMORSKO-NOTRANJSKA" = "#2B9EB3",
+  "SAVINJSKA" = "#E09F5A",
+  "ZASAVSKA" = "#66A67B",
+  "NEOPREDELJENO" = "#9CA3AF"
+)
+
 REGION_ALIASES <- c(
   JUGOVZHODNASLOVENIJA = "JUGOVZHODNA SLOVENIJA",
   OBALNOKRAŠKA = "OBALNO-KRAŠKA",
@@ -46,6 +62,13 @@ normalize_region <- function(x) {
   hit <- match(x, names(REGION_ALIASES))
   x[!is.na(hit)] <- unname(REGION_ALIASES[hit[!is.na(hit)]])
   x
+}
+
+region_colors_for <- function(x) {
+  x <- unique(as.character(x))
+  colors <- unname(REGION_COLORS[normalize_region(x)])
+  colors[is.na(colors)] <- REGION_COLORS[["NEOPREDELJENO"]]
+  setNames(colors, x)
 }
 
 COMBINED_DATASET_SCHEMA <- list(
@@ -208,6 +231,16 @@ dataset_schema <- function(name) {
 
 validate_combined_dataset <- function(name, data, context = "combined CSV") {
   schema <- dataset_schema(name)
+
+  duplicated <- unique(names(data)[duplicated(names(data))])
+  if (length(duplicated) > 0L) {
+    stop(
+      "Dataset '", name, "' has duplicated column name(s) (", context, "): ",
+      paste(duplicated, collapse = ", "),
+      call. = FALSE
+    )
+  }
+
   missing <- setdiff(names(schema), names(data))
   extra <- setdiff(names(data), names(schema))
   if (length(missing) > 0L || length(extra) > 0L) {
@@ -250,6 +283,19 @@ validate_combined_dataset <- function(name, data, context = "combined CSV") {
       call. = FALSE
     )
   }
+
+  if ("statistical_region" %in% names(schema)) {
+    values <- unique(data$statistical_region[!is.na(data$statistical_region)])
+    unexpected <- setdiff(as.character(values), unname(REGION_NAMES))
+    if (length(unexpected) > 0L) {
+      stop(
+        "Dataset '", name, "' has unknown statistical_region value(s) (", context, "): ",
+        paste(unexpected, collapse = ", "),
+        call. = FALSE
+      )
+    }
+  }
+
   invisible(data)
 }
 
@@ -262,7 +308,21 @@ read_combined_dataset <- function(name, data_dir = "data") {
       call. = FALSE
     )
   }
-  data <- readr::read_csv(path, show_col_types = FALSE)
+  schema <- dataset_schema(name)
+  col_types <- lapply(schema, function(expected) {
+    switch(
+      expected,
+      numeric = readr::col_double(),
+      character = readr::col_character(),
+      logical = readr::col_logical(),
+      stop("Unsupported schema type '", expected, "' for dataset '", name, "'.", call. = FALSE)
+    )
+  })
+  data <- readr::read_csv(
+    path,
+    col_types = do.call(readr::cols, col_types),
+    show_col_types = FALSE
+  )
   validate_combined_dataset(name, data, paste0("read ", path))
 }
 

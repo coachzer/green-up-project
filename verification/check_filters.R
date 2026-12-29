@@ -13,20 +13,19 @@ stopifnot(all(vapply(wanted, exists, logical(1))))
 
 out_of_scope <- c("03 01 04*", "03 01 04", "03 02 05*", "15 01 06", "17 05 04", "20 01 37", "20 01 39", "103 01 05")
 samples <- c(codes, "03 01 02", out_of_scope, NA)
-in_scope <- function(x) !is.na(x) & (x %in% codes | (startsWith(x, "03 01 ") & !startsWith(x, "03 01 04")))
 
 one <- tibble(id = seq_along(samples), waste_code = samples)
-stopifnot(identical(filter_codes(one)$id, one$id[in_scope(samples)]))
+stopifnot(identical(filter_codes(one)$id, one$id[is_in_scope_code(samples)]))
 
 single <- tibble(id = seq_along(samples), `Številka odpadka` = samples)
-stopifnot(identical(as.integer(filter_df_by_codes(single)$id), single$id[in_scope(samples) | is.na(samples)]))
+stopifnot(identical(as.integer(filter_df_by_codes(single)$id), single$id[is_in_scope_code(samples) | is.na(samples)]))
 
 # Two-code tables keep a row when either code is in scope or blank, so callers must filter on the input code
 inlet <- "Odpadki na vhodu v obdelavo in prevzeti neobdelani odpadki številka"
 outlet <- "Odpadki na izhodu iz postopka obdelave in oddani neobdelani odpadki številka"
 pairs <- expand_grid(a = samples, b = samples) |> mutate(id = row_number())
 kept <- as.integer(filter_df_by_codes(select(pairs, id, !!inlet := a, !!outlet := b))$id)
-expected <- with(pairs, id[in_scope(a) | in_scope(b) | is.na(a) | is.na(b)])
+expected <- with(pairs, id[is_in_scope_code(a) | is_in_scope_code(b) | is.na(a) | is.na(b)])
 stopifnot(identical(kept, expected))
 
 cat("PASS filters:", 2 * length(samples) + nrow(pairs), "cases\n")
