@@ -76,6 +76,15 @@ stopifnot(
   is.numeric(roundtrip$waste_sent_to_self_storage_end_year),
   all(is.na(roundtrip$waste_sent_to_self_storage_end_year))
 )
+
+bad_cell <- sample
+bad_cell$year <- as.character(bad_cell$year)
+bad_cell$year[1] <- "not_a_year"
+readr::write_csv(bad_cell, file.path(tmp, paste0(name, ".csv")), na = "NA")
+expect_schema_error(
+  read_combined_dataset(name, data_dir = tmp),
+  "unreadable cell(s)"
+)
 unlink(tmp, recursive = TRUE)
 
 stopifnot(

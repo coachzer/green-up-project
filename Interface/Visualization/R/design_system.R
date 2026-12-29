@@ -4,10 +4,19 @@
 
 if (!exists("REGION_NAMES", inherits = TRUE)) {
   design_file <- sys.frame(1)$ofile
-  schema_file <- if (is.null(design_file)) {
-    "R/dataset_schema.R"
-  } else {
+  schema_file <- if (!is.null(design_file)) {
     file.path(dirname(design_file), "dataset_schema.R")
+  } else {
+    candidates <- c(
+      "R/dataset_schema.R",
+      "Interface/Visualization/R/dataset_schema.R",
+      "dataset_schema.R"
+    )
+    found <- candidates[file.exists(candidates)]
+    if (length(found) == 0L) NA_character_ else found[[1L]]
+  }
+  if (is.na(schema_file)) {
+    stop("Could not locate dataset_schema.R; source it before design_system.R.", call. = FALSE)
   }
   source(schema_file)
 }

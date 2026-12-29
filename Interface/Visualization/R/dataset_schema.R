@@ -318,11 +318,19 @@ read_combined_dataset <- function(name, data_dir = "data") {
       stop("Unsupported schema type '", expected, "' for dataset '", name, "'.", call. = FALSE)
     )
   })
-  data <- readr::read_csv(
+  data <- suppressWarnings(readr::read_csv(
     path,
     col_types = do.call(readr::cols, col_types),
     show_col_types = FALSE
-  )
+  ))
+  problems <- readr::problems(data)
+  if (nrow(problems) > 0L) {
+    stop(
+      "Dataset '", name, "' has ", nrow(problems), " unreadable cell(s) in ", path,
+      " (first at row ", problems$row[1], ", column ", problems$col[1], ").",
+      call. = FALSE
+    )
+  }
   validate_combined_dataset(name, data, paste0("read ", path))
 }
 
