@@ -289,26 +289,8 @@ plot_multi_lines <- function(df, x_col, y_col, group_col, colors, y_title, filen
 }
 
 # data ----
-# Fail fast at startup if a regenerated CSV is missing columns the app uses
-validate_columns <- function(df, expected, file) {
-  missing <- setdiff(expected, names(df))
-  if (length(missing) > 0) {
-    stop("Data file '", file, "' is missing expected column(s): ",
-         paste(missing, collapse = ", "),
-         ". Was the data pipeline re-run with a changed schema?",
-         call. = FALSE)
-  }
-  df
-}
-
 ### ------------ Generation Data ------------
-gnr_data <- read_csv("data/gnr_combined.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "type_of_waste", "waste_category",
-                     "generated_in_the_year", "waste_treated_by_original_generator",
-                     "waste_transferred_for_treatment_in_RS", "waste_sent_for_treatment_EU",
-                     "waste_sent_for_treatment_outside_EU", "temporarily_stored_start_year",
-                     "temporarily_stored_end_year"),
-                   "gnr_combined.csv")
+gnr_data <- read_combined_dataset("gnr_combined")
 
 total_treated_by_producer <- sum(gnr_data$waste_treated_by_original_generator, na.rm = TRUE)
 total_transferred_RS      <- sum(gnr_data$waste_transferred_for_treatment_in_RS, na.rm = TRUE)
@@ -316,17 +298,9 @@ total_sent_EU             <- sum(gnr_data$waste_sent_for_treatment_EU, na.rm = T
 total_sent_outside_EU     <- sum(gnr_data$waste_sent_for_treatment_outside_EU, na.rm = TRUE)
 
 ### ------------ Collection Data ------------
-coll_storage_data <- read_csv("data/coll_storage_combined.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "type_of_waste",
-                     "waste_stored_start_year", "waste_stored_end_year"),
-                   "coll_storage_combined.csv")
+coll_storage_data <- read_combined_dataset("coll_storage_combined")
 
-coll_received_data <- read_csv("data/coll_received_combined.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "type_of_waste", "waste_category",
-                     "total_waste_collected", "waste_from_producers_no_record",
-                     "waste_from_producers_with_record", "waste_from_collectors_RS",
-                     "waste_from_processors_RS"),
-                   "coll_received_combined.csv")
+coll_received_data <- read_combined_dataset("coll_received_combined")
 
 waste_from_producers_no_record   <- sum(coll_received_data$waste_from_producers_no_record, na.rm = TRUE)
 waste_from_producers_with_record <- sum(coll_received_data$waste_from_producers_with_record, na.rm = TRUE)
@@ -370,10 +344,7 @@ df_long_received$statistical_region <- factor(
   levels = total_collected_per_region$statistical_region
 )
 
-coll_municipal_data <- read_csv("data/coll_municipal_combined.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "name_of_municipality",
-                     "type_of_waste", "total_waste_collected"),
-                   "coll_municipal_combined.csv")
+coll_municipal_data <- read_combined_dataset("coll_municipal_combined")
 
 df_long_municipal <- coll_municipal_data |>
   select(year, statistical_region, name_of_municipality, type_of_waste, total_waste_collected) |>
@@ -383,10 +354,7 @@ df_long_municipal <- coll_municipal_data |>
     values_to = "total_collected"
   )
 
-coll_municipal_collected_data <- read_csv("data/coll_municipal_collected_combined.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "name_of_municipality",
-                     "type_of_waste", "waste_by_municipality"),
-                   "coll_municipal_collected_combined.csv")
+coll_municipal_collected_data <- read_combined_dataset("coll_municipal_collected_combined")
 
 df_long_collected <- coll_municipal_collected_data |>
   select(year, statistical_region, name_of_municipality, type_of_waste, waste_by_municipality) |>
@@ -396,8 +364,11 @@ df_long_collected <- coll_municipal_collected_data |>
     values_to = "total_collected"
   )
 
-slovenia_map <- st_read("data/map.geojson", quiet = TRUE) |>
-  validate_columns("NAME_2", "data/map.geojson") |>
+slovenia_map <- st_read("data/map.geojson", quiet = TRUE)
+if (!"NAME_2" %in% names(slovenia_map)) {
+  stop("data/map.geojson is missing expected column 'NAME_2'.", call. = FALSE)
+}
+slovenia_map <- slovenia_map |>
   mutate(NAME_2_CLEAN = normalize_name(NAME_2))
 
 plot_waste_map <- function(data,
@@ -510,11 +481,7 @@ plot_heatmap_by_region <- function(data) {
     layout(plot_bgcolor = "white")
 }
 
-coll_management_data <- read_csv("data/coll_management_combined.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "type_of_waste",
-                     "waste_handed_to_collectors_RS", "waste_delivered_to_operators_RS",
-                     "waste_sent_to_EU", "waste_sent_to_non_EU"),
-                   "coll_management_combined.csv")
+coll_management_data <- read_combined_dataset("coll_management_combined")
 
 df_long_management <- coll_management_data |>
   select(statistical_region, type_of_waste, year, all_of(management_source_spec$raw)) |>
@@ -527,60 +494,23 @@ df_long_management <- coll_management_data |>
   summarise(total_waste_given_away = sum(total_waste_given_away, na.rm = TRUE), .groups = "drop")
 
 ### ------------ Treatment Data ------------
-trt_storage_data <- read_csv("data/trt_storage_combined.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "type_of_waste",
-                     "waste_stored_start_year", "waste_stored_end_year"),
-                   "trt_storage_combined.csv")
+trt_storage_data <- read_combined_dataset("trt_storage_combined")
 
-trt_collected_data <- read_csv("data/trt_collected_combined.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "type_of_waste",
-                     "waste_newly_received", "untreated_waste_from_storage_start_year",
-                     "waste_received_own_waste", "waste_received_from_generators",
-                     "waste_received_from_collectors", "waste_received_from_treatment",
-                     "waste_received_from_EU", "waste_received_from_non_EU"),
-                   "trt_collected_combined.csv") |>
+trt_collected_data <- read_combined_dataset("trt_collected_combined") |>
   drop_na()
 
-trt_treatment_data <- read_csv("data/trt_treatment_combined.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "type_of_waste", "waste_category",
-                     "treatment_process", "waste_for_processing"),
-                   "trt_treatment_combined.csv") |>
+trt_treatment_data <- read_combined_dataset("trt_treatment_combined") |>
   filter(!treatment_process %in% "BO")  # BO: stored or passed on without treatment
 
-trt_municipal_waste_received_data <- read_csv("data/trt_municipal_waste_received_combined.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "name_of_municipality",
-                     "type_of_waste", "waste_collected_by_municipality"),
-                   "trt_municipal_waste_received_combined.csv")
+trt_municipal_waste_received_data <- read_combined_dataset("trt_municipal_waste_received_combined")
 
-trt_input_treatment_data <- read_csv("data/trt_input_treatment_combined.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "type_of_waste", "mass_change"),
-                   "trt_input_treatment_combined.csv") |>
+trt_input_treatment_data <- read_combined_dataset("trt_input_treatment_combined") |>
   group_by(year, type_of_waste) |>
   summarise(mass_change = sum(mass_change, na.rm = TRUE), .groups = "drop")
 
-trt_management_data <- read_csv("data/trt_management_combined.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "input_waste_name",
-                     "waste_handed_to_collectors_RS", "waste_delivered_to_operators_RS",
-                     "waste_sent_to_EU", "waste_sent_to_non_EU"),
-                   "trt_management_combined.csv")
+trt_management_data <- read_combined_dataset("trt_management_combined")
 
-IN_SCOPE_EWC_CODES <- c(
-  "02 01 07", "03 01 01", "03 01 05", "03 01 99", "03 03 01", "03 03 08",
-  "15 01 01", "15 01 03", "17 02 01", "19 12 01", "19 12 07",
-  "20 01 01", "20 01 37*", "20 01 38", "20 03 07"
-)
-
-is_in_scope_code <- function(code) {
-  !is.na(code) & (code %in% IN_SCOPE_EWC_CODES | (startsWith(code, "03 01 ") & !startsWith(code, "03 01 04")))
-}
-
-trt_management_22_23_24 <- read_csv("data/trt_management_22_23_24.csv", show_col_types = FALSE) |>
-  validate_columns(c("year", "statistical_region", "treatment_inlet_delivered_waste_code",
-                     "input_waste_name", "treatment_operation", "further_treatment_envisaged",
-                     "waste_sent_to_self_storage_end_year", "waste_sent_to_collector_SI",
-                     "waste_sent_to_treatment_operator", "waste_sent_to_EU_member_states",
-                     "waste_sent_to_non_EU_countries", "waste_sent_to_no_further_management"),
-                   "trt_management_22_23_24.csv") |>
+trt_management_22_23_24 <- read_combined_dataset("trt_management_22_23_24") |>
   filter(is_in_scope_code(treatment_inlet_delivered_waste_code))
 
 # Static startup summaries (treatment received)

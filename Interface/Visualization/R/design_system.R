@@ -77,20 +77,13 @@ PALETTES <- list(
     "Waste Treatment Residues"      = "#DE8F05",
     "Municipal Waste"               = "#483E8C"
   ),
-  regions = c(
-    "GORENJSKA"             = "#0173B2",
-    "GORIŠKA"               = "#DE8F05",
-    "JUGOVZHODNA SLOVENIJA" = "#029E73",
-    "KOROŠKA"               = "#C73E1D",
-    "OBALNO-KRAŠKA"         = "#483E8C",
-    "OSREDNJESLOVENSKA"     = "#8B4513",
-    "PODRAVSKA"             = "#CC78BC",
-    "POMURSKA"              = "#5C6773",
-    "POSAVSKA"              = "#8E9B2E",
-    "PRIMORSKO-NOTRANJSKA"  = "#2B9EB3",
-    "SAVINJSKA"             = "#E09F5A",
-    "ZASAVSKA"              = "#66A67B",
-    "NEOPREDELJENO"         = "#9CA3AF"
+  regions = setNames(
+    c(
+      "#0173B2", "#DE8F05", "#029E73", "#C73E1D", "#483E8C", "#8B4513",
+      "#CC78BC", "#5C6773", "#8E9B2E", "#2B9EB3", "#E09F5A", "#66A67B",
+      "#9CA3AF"
+    ),
+    unname(REGION_NAMES)
   ),
   municipal = c("#0173B2", "#DE8F05", "#029E73", "#483E8C", "#C73E1D",
                 "#2B9EB3", "#8B4513", "#CC78BC", "#5C6773", "#8E9B2E"),
@@ -172,20 +165,14 @@ classify_material_group <- function(x) {
     codes[has_val] <- extracted
   }
 
-  paper_codes <- c("03 03 08", "15 01 01", "19 12 01", "20 01 01")
-  wood_codes <- c(
-    "02 01 07", "03 01 01", "03 01 05", "03 01 99", "03 03 01",
-    "15 01 03", "17 02 01", "19 12 07", "20 01 37*", "20 01 38"
-  )
-
   out <- rep(NA_character_, length(codes))
   is_wood <- !is.na(codes) & (
-    codes %in% wood_codes |
+    codes %in% WOOD_EWC_CODES |
       (grepl("^03 01 [0-9]{2}\\*?$", codes, perl = TRUE) & codes != "03 01 04*")
   )
   out[is_wood] <- "Pure Wood"
-  out[!is.na(codes) & codes == "20 03 07"] <- "Bulky Municipal (20 03 07)"
-  out[!is.na(codes) & codes %in% paper_codes] <- "Paper & Cardboard"
+  out[!is.na(codes) & codes == BULKY_MUNICIPAL_EWC_CODE] <- "Bulky Municipal (20 03 07)"
+  out[!is.na(codes) & codes %in% PAPER_EWC_CODES] <- "Paper & Cardboard"
 
   factor(out, levels = lvls)
 }

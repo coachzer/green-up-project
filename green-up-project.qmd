@@ -41,6 +41,9 @@ install_and_load <- function(pkg) {
 # Apply the function to each package in the list
 lapply(packages, install_and_load)
 
+# Shared dataset schema, waste-code scope and region vocabulary
+source("Interface/Visualization/R/dataset_schema.R")
+
 # 02 - Agricultural, horticultural, aqua cultural, forestry, hunting, and fishing waste
 
 # 02 01 - Waste from agriculture, horticulture, aquaculture, forestry, hunting and fishing
@@ -83,24 +86,7 @@ lapply(packages, install_and_load)
 # 20 03 - Other municipal waste
 # 20 03 07 - Bulky waste
 
-codes <- c(
-  "02 01 07",
-  "03 01 01",
-  "03 01 05",
-  "03 01 99",
-  "03 03 01",
-  "03 03 08",
-  "15 01 01",
-  "15 01 03",
-  "17 02 01",
-  "19 12 01",
-  "19 12 07", 
-  "20 01 01",
-  "20 01 37*",
-# 20 01 37* - Hazardous-substance-containing wood
-  "20 01 38",
-  "20 03 07"
-)
+codes <- IN_SCOPE_EWC_CODES
 
 # Custom color palette with 15 distinct colors
 waste_palette <- c(

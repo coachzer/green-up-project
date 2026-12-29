@@ -115,6 +115,8 @@ This file conducts further analysis on the cleaned data from the `green-up-proje
 
 These files are part of a Shiny app designed for Wood Waste Management Simulation. The app provides an interactive interface for visualizing and simulating wood waste management scenarios, helping stakeholders to make informed decisions.
 
+`Interface/Visualization/R/dataset_schema.R` is the shared contract between `analysis.qmd` and the app: the 13 combined CSVs, their column names and types, in-scope waste codes, and canonical region names. `analysis.qmd` writes through `write_combined_dataset()`; `server.R` reads through `read_combined_dataset()`, which rejects missing, extra, or wrong-type columns at startup.
+
 ## Tools and Technologies
 
 - **R and RStudio**: For data analysis and visualization.
