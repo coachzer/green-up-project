@@ -2,6 +2,34 @@
 # Centralizes typography, high-contrast palettes, plotly theming, chart
 # builders, label abbreviation, layout helpers, and numeric formatting.
 
+if (!exists("REGION_NAMES", inherits = TRUE)) {
+  schema_file <- NA_character_
+  frames <- sys.frames()
+  for (i in rev(seq_along(frames))) {
+    design_file <- frames[[i]]$ofile
+    if (!is.null(design_file)) {
+      candidate <- file.path(dirname(design_file), "dataset_schema.R")
+      if (file.exists(candidate)) {
+        schema_file <- candidate
+        break
+      }
+    }
+  }
+  if (is.na(schema_file)) {
+    candidates <- c(
+      "R/dataset_schema.R",
+      "Interface/Visualization/R/dataset_schema.R",
+      "dataset_schema.R"
+    )
+    found <- candidates[file.exists(candidates)]
+    schema_file <- if (length(found) == 0L) NA_character_ else found[[1L]]
+  }
+  if (is.na(schema_file)) {
+    stop("Could not locate dataset_schema.R; source it before design_system.R.", call. = FALSE)
+  }
+  source(schema_file, local = TRUE)
+}
+
 DASHBOARD_FONT <- "Arial, Helvetica, sans-serif"
 
 .received_source_palette <- c(
@@ -77,21 +105,7 @@ PALETTES <- list(
     "Waste Treatment Residues"      = "#DE8F05",
     "Municipal Waste"               = "#483E8C"
   ),
-  regions = c(
-    "GORENJSKA"             = "#0173B2",
-    "GORIŠKA"               = "#DE8F05",
-    "JUGOVZHODNA SLOVENIJA" = "#029E73",
-    "KOROŠKA"               = "#C73E1D",
-    "OBALNO-KRAŠKA"         = "#483E8C",
-    "OSREDNJESLOVENSKA"     = "#8B4513",
-    "PODRAVSKA"             = "#CC78BC",
-    "POMURSKA"              = "#5C6773",
-    "POSAVSKA"              = "#8E9B2E",
-    "PRIMORSKO-NOTRANJSKA"  = "#2B9EB3",
-    "SAVINJSKA"             = "#E09F5A",
-    "ZASAVSKA"              = "#66A67B",
-    "NEOPREDELJENO"         = "#9CA3AF"
-  ),
+  regions = REGION_COLORS,
   municipal = c("#0173B2", "#DE8F05", "#029E73", "#483E8C", "#C73E1D",
                 "#2B9EB3", "#8B4513", "#CC78BC", "#5C6773", "#8E9B2E"),
   generation_combined = c(
@@ -172,20 +186,14 @@ classify_material_group <- function(x) {
     codes[has_val] <- extracted
   }
 
-  paper_codes <- c("03 03 08", "15 01 01", "19 12 01", "20 01 01")
-  wood_codes <- c(
-    "02 01 07", "03 01 01", "03 01 05", "03 01 99", "03 03 01",
-    "15 01 03", "17 02 01", "19 12 07", "20 01 37*", "20 01 38"
-  )
-
   out <- rep(NA_character_, length(codes))
   is_wood <- !is.na(codes) & (
-    codes %in% wood_codes |
-      (grepl("^03 01 [0-9]{2}\\*?$", codes, perl = TRUE) & codes != "03 01 04*")
+    codes %in% WOOD_EWC_CODES |
+      (is_in_scope_code(codes) & grepl("^03 01 ", codes))
   )
   out[is_wood] <- "Pure Wood"
-  out[!is.na(codes) & codes == "20 03 07"] <- "Bulky Municipal (20 03 07)"
-  out[!is.na(codes) & codes %in% paper_codes] <- "Paper & Cardboard"
+  out[!is.na(codes) & codes == BULKY_MUNICIPAL_EWC_CODE] <- "Bulky Municipal (20 03 07)"
+  out[!is.na(codes) & codes %in% PAPER_EWC_CODES] <- "Paper & Cardboard"
 
   factor(out, levels = lvls)
 }

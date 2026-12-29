@@ -61,24 +61,11 @@ if (!require("echarts4r.maps")) {
 # Apply the function to each package in the list
 lapply(packages, install_and_load)
 
+# Shared dataset schema, waste-code scope and region vocabulary
+source("Interface/Visualization/R/dataset_schema.R")
+
 # Waste codes in scope, as in green-up-project.qmd
-codes <- c(
-  "02 01 07",
-  "03 01 01",
-  "03 01 05",
-  "03 01 99",
-  "03 03 01",
-  "03 03 08",
-  "15 01 01",
-  "15 01 03",
-  "17 02 01",
-  "19 12 01",
-  "19 12 07", 
-  "20 01 01",
-  "20 01 37*",
-  "20 01 38",
-  "20 03 07"
-)
+codes <- IN_SCOPE_EWC_CODES
 
 # List of municipalities for each region
 POMURSKA <- c(
@@ -360,31 +347,24 @@ municipality_region_mapping <- data.frame(
     UNDEFINED
   ),
   statistical_region = c(
-    rep("POMURSKA", length(POMURSKA)),
-    rep("PODRAVSKA", length(PODRAVSKA)),
-    rep("KOROŠKA", length(KOROŠKA)),
-    rep("SAVINJSKA", length(SAVINJSKA)),
-    rep("ZASAVSKA", length(ZASAVSKA)),
-    rep("POSAVSKA", length(POSAVSKA)),
-    rep("JUGOVZHODNA SLOVENIJA", length(JUGOVZHODNA.SLOVENIJA)),
-    rep("OSREDNJESLOVENSKA", length(OSREDNJESLOVENSKA)),
-    rep("GORENJSKA", length(GORENJSKA)),
-    rep("PRIMORSKO-NOTRANJSKA", length(PRIMORSKONOTRANJSKA)),
-    rep("GORIŠKA", length(GORIŠKA)),
-    rep("OBALNO-KRAŠKA", length(OBALNOKRAŠKA)),
-    rep("NEOPREDELJENO", 1),
+    rep(REGION_NAMES[["POMURSKA"]], length(POMURSKA)),
+    rep(REGION_NAMES[["PODRAVSKA"]], length(PODRAVSKA)),
+    rep(REGION_NAMES[["KOROŠKA"]], length(KOROŠKA)),
+    rep(REGION_NAMES[["SAVINJSKA"]], length(SAVINJSKA)),
+    rep(REGION_NAMES[["ZASAVSKA"]], length(ZASAVSKA)),
+    rep(REGION_NAMES[["POSAVSKA"]], length(POSAVSKA)),
+    rep(REGION_NAMES[["JUGOVZHODNA_SLOVENIJA"]], length(JUGOVZHODNA.SLOVENIJA)),
+    rep(REGION_NAMES[["OSREDNJESLOVENSKA"]], length(OSREDNJESLOVENSKA)),
+    rep(REGION_NAMES[["GORENJSKA"]], length(GORENJSKA)),
+    rep(REGION_NAMES[["PRIMORSKO_NOTRANJSKA"]], length(PRIMORSKONOTRANJSKA)),
+    rep(REGION_NAMES[["GORIŠKA"]], length(GORIŠKA)),
+    rep(REGION_NAMES[["OBALNO_KRAŠKA"]], length(OBALNOKRAŠKA)),
+    rep(REGION_NAMES[["NEOPREDELJENO"]], 1),
     rep("UNDEFINED", 1)
   )
 )
 
-# normalize legacy region-name spelling variants to the canonical SURS forms
-normalize_region <- function(x) {
-  dplyr::recode(x,
-    "JUGOVZHODNASLOVENIJA" = "JUGOVZHODNA SLOVENIJA",
-    "OBALNOKRAŠKA" = "OBALNO-KRAŠKA",
-    "PRIMORSKONOTRANJSKA" = "PRIMORSKO-NOTRANJSKA"
-  )
-}
+# normalize_region() is provided by the shared dataset schema
 
 # Function to assign clear names to waste types
 clear_waste_name <- function(name) {
@@ -697,23 +677,9 @@ combined_data <- combined_data |>
   filter(statistical_region != "UNDEFINED")
 
 # export the combined generation data to the data folder
-write_csv(combined_data, "Interface/Visualization/data/gnr_combined.csv")
+write_combined_dataset("gnr_combined", combined_data)
 
-region_colors <- c(
-  "GORENJSKA" = "#1f77b4",              # Blue
-  "GORIŠKA" = "#ff7f0e",                # Orange
-  "JUGOVZHODNA SLOVENIJA" = "#2ca02c",  # Green
-  "KOROŠKA" = "#d62728",                # Red
-  "OBALNO-KRAŠKA" = "#9467bd",          # Purple
-  "OSREDNJESLOVENSKA" = "#8c564b",      # Brown
-  "PODRAVSKA" = "#e377c2",              # Pink
-  "POMURSKA" = "#7f7f7f",               # Gray
-  "POSAVSKA" = "#bcbd22",               # Olive
-  "PRIMORSKO-NOTRANJSKA" = "#17becf",   # Cyan
-  "SAVINJSKA" = "#ffbb78",              # Light Orange
-  "ZASAVSKA" = "#98df8a",               # Light Green
-  "NEOPREDELJENO" = "#c7c7c7"           # Light Gray (unspecified)
-)
+region_colors <- REGION_COLORS
 
 initial_stock <- combined_data  |> 
   filter(year == max(year))  |> 
@@ -901,7 +867,7 @@ waste.storage.2022.data <- waste.storage.2022.data |>
 combined_storage_data <- bind_rows(without_company_data, waste.storage.2020.data, waste.storage.2021.data, waste.storage.2022.data)
 
 # export the combined storage data to the data folder
-write_csv(combined_storage_data, "Interface/Visualization/data/coll_storage_combined.csv")
+write_combined_dataset("coll_storage_combined", combined_storage_data)
 
 storage_data <- combined_storage_data  |> 
   filter(year == max(year))  |> 
@@ -1112,7 +1078,7 @@ waste.received.2024.data <- waste.received.2024.data |>
 combined_received_data <- bind_rows(waste.received.2016.data, waste.received.2017.data, waste.received.2018.data, waste.received.2019.data, waste.received.2020.data, waste.received.2021.data, waste.received.2022.data, waste.received.2023.data, waste.received.2024.data)
 
 # export the combined received data to the data folder
-write_csv(combined_received_data, "Interface/Visualization/data/coll_received_combined.csv")
+write_combined_dataset("coll_received_combined", combined_received_data)
 
 received_data <- combined_received_data  |> 
   filter(year == max(year))  |> 
@@ -2104,7 +2070,7 @@ combined_municipal_data <- bind_rows(waste.management.2018.data, waste.managemen
 combined_municipal_data$statistical_region <- normalize_region(combined_municipal_data$statistical_region)
 
 # export the combined municipal data to the data folder
-write_csv(combined_municipal_data, "Interface/Visualization/data/coll_municipal_combined.csv")
+write_combined_dataset("coll_municipal_combined", combined_municipal_data)
 ```
 
 ## Municipal Waste Collected by Municipality of Origin
@@ -2187,7 +2153,7 @@ combined_collected_data <- bind_rows(waste.collected.2018.data, waste.collected.
 combined_collected_data$statistical_region <- normalize_region(combined_collected_data$statistical_region)
 
 # export the combined collected data to the data folder
-write_csv(combined_collected_data, "Interface/Visualization/data/coll_municipal_collected_combined.csv")
+write_combined_dataset("coll_municipal_collected_combined", combined_collected_data)
 ```
 
 
@@ -2289,7 +2255,7 @@ combined_management_data <- combined_management_data |>
   filter(statistical_region != "NEOPREDELJENO")
 
 # export
-write_csv(combined_management_data, "Interface/Visualization/data/coll_management_combined.csv")
+write_combined_dataset("coll_management_combined", combined_management_data)
 ```
 
 
@@ -2647,7 +2613,7 @@ combined_storage_data <- combined_storage_data |>
   arrange(statistical_region, type_of_waste, year)
 
 # export
-write_csv(combined_storage_data, "Interface/Visualization/data/trt_storage_combined.csv")
+write_combined_dataset("trt_storage_combined", combined_storage_data)
 ```
 
 ## Waste Collected
@@ -2755,7 +2721,7 @@ combined_collected_data <- combined_collected_data |>
   mutate(waste_newly_received = total_waste_received - untreated_waste_from_storage_start_year, .after = total_waste_received)
 
 # export
-write_csv(combined_collected_data, "Interface/Visualization/data/trt_collected_combined.csv")
+write_combined_dataset("trt_collected_combined", combined_collected_data)
 ```
 
 ## Treatment of Waste
@@ -2851,7 +2817,7 @@ combined_treatment_data <- combined_treatment_data |>
   filter(!is.na(statistical_region))
 
 # export
-write_csv(combined_treatment_data, "Interface/Visualization/data/trt_treatment_combined.csv")
+write_combined_dataset("trt_treatment_combined", combined_treatment_data)
 ```
 
 ## Waste Generated - ON HOLD
@@ -2899,7 +2865,7 @@ management.22.23.24 <- management.22.23.24 |>
 colnames(management.22.23.24)
 
 # Export
-write_csv(management.22.23.24, "Interface/Visualization/data/trt_management_22_23_24.csv")
+write_combined_dataset("trt_management_22_23_24", management.22.23.24)
 
 management.2022.data <- management.2022.data |> 
   rename(
@@ -2993,7 +2959,7 @@ management.all.data <- management.all.data |>
   distinct()
 
 # Export
-write_csv(management.all.data, "Interface/Visualization/data/trt_management_combined.csv")
+write_combined_dataset("trt_management_combined", management.all.data)
 ```
 
 ## Municipal Waste Received
@@ -3030,7 +2996,7 @@ combined_municipal_waste_received_data <- bind_rows(municipal.waste.received.201
 combined_municipal_waste_received_data$statistical_region <- normalize_region(combined_municipal_waste_received_data$statistical_region)
 
 # export
-write_csv(combined_municipal_waste_received_data, "Interface/Visualization/data/trt_municipal_waste_received_combined.csv")
+write_combined_dataset("trt_municipal_waste_received_combined", combined_municipal_waste_received_data)
 ```
 
 ## Difference in Waste Input and Treatment Process
@@ -3094,7 +3060,7 @@ waste.input.treatment.2024.data <- waste.input.treatment.2024.data |>
 combined_input_treatment_data <- bind_rows(waste.input.treatment.2018.data, waste.input.treatment.2019.data, waste.input.treatment.2020.data, waste.input.treatment.2021.data, waste.input.treatment.2022.data, waste.input.treatment.2023.data, waste.input.treatment.2024.data)
 
 # export
-write_csv(combined_input_treatment_data, "Interface/Visualization/data/trt_input_treatment_combined.csv")
+write_combined_dataset("trt_input_treatment_combined", combined_input_treatment_data)
 ```
 
 ## Landfill Capacity - ON HOLD

@@ -41,6 +41,9 @@ install_and_load <- function(pkg) {
 # Apply the function to each package in the list
 lapply(packages, install_and_load)
 
+# Shared dataset schema, waste-code scope and region vocabulary
+source("Interface/Visualization/R/dataset_schema.R")
+
 # 02 - Agricultural, horticultural, aqua cultural, forestry, hunting, and fishing waste
 
 # 02 01 - Waste from agriculture, horticulture, aquaculture, forestry, hunting and fishing
@@ -83,24 +86,7 @@ lapply(packages, install_and_load)
 # 20 03 - Other municipal waste
 # 20 03 07 - Bulky waste
 
-codes <- c(
-  "02 01 07",
-  "03 01 01",
-  "03 01 05",
-  "03 01 99",
-  "03 03 01",
-  "03 03 08",
-  "15 01 01",
-  "15 01 03",
-  "17 02 01",
-  "19 12 01",
-  "19 12 07", 
-  "20 01 01",
-  "20 01 37*",
-# 20 01 37* - Hazardous-substance-containing wood
-  "20 01 38",
-  "20 03 07"
-)
+codes <- IN_SCOPE_EWC_CODES
 
 # Custom color palette with 15 distinct colors
 waste_palette <- c(
@@ -161,26 +147,28 @@ NEOPREDELJENO <- "NEOPREDELJENO"
 
 UNDEFINED <- "UNDEFINED"
 
-# Create a dataframe with all municipality-region mappings
+# Create a dataframe with all municipality-region mappings.
+# PRIMORSKONOTRANJSKA, OBALNOKRAŠKA and UNDEFINED keep their filtered-layer
+# spellings; analysis.qmd normalizes them before writing the combined CSVs.
 municipality_region_mapping <- data.frame(
   name_of_municipality = c(
     POMURSKA, PODRAVSKA, KOROŠKA, SAVINJSKA, ZASAVSKA, POSAVSKA, JUGOVZHODNA.SLOVENIJA,
     OSREDNJESLOVENSKA, GORENJSKA, PRIMORSKONOTRANJSKA, GORIŠKA, OBALNOKRAŠKA, NEOPREDELJENO, UNDEFINED
   ),
   statistical_region = c(
-    rep("POMURSKA", length(POMURSKA)),
-    rep("PODRAVSKA", length(PODRAVSKA)),
-    rep("KOROŠKA", length(KOROŠKA)),
-    rep("SAVINJSKA", length(SAVINJSKA)),
-    rep("ZASAVSKA", length(ZASAVSKA)),
-    rep("POSAVSKA", length(POSAVSKA)),
-    rep("JUGOVZHODNA SLOVENIJA", length(JUGOVZHODNA.SLOVENIJA)),
-    rep("OSREDNJESLOVENSKA", length(OSREDNJESLOVENSKA)),
-    rep("GORENJSKA", length(GORENJSKA)),
+    rep(REGION_NAMES[["POMURSKA"]], length(POMURSKA)),
+    rep(REGION_NAMES[["PODRAVSKA"]], length(PODRAVSKA)),
+    rep(REGION_NAMES[["KOROŠKA"]], length(KOROŠKA)),
+    rep(REGION_NAMES[["SAVINJSKA"]], length(SAVINJSKA)),
+    rep(REGION_NAMES[["ZASAVSKA"]], length(ZASAVSKA)),
+    rep(REGION_NAMES[["POSAVSKA"]], length(POSAVSKA)),
+    rep(REGION_NAMES[["JUGOVZHODNA_SLOVENIJA"]], length(JUGOVZHODNA.SLOVENIJA)),
+    rep(REGION_NAMES[["OSREDNJESLOVENSKA"]], length(OSREDNJESLOVENSKA)),
+    rep(REGION_NAMES[["GORENJSKA"]], length(GORENJSKA)),
     rep("PRIMORSKONOTRANJSKA", length(PRIMORSKONOTRANJSKA)),
-    rep("GORIŠKA", length(GORIŠKA)),
+    rep(REGION_NAMES[["GORIŠKA"]], length(GORIŠKA)),
     rep("OBALNOKRAŠKA", length(OBALNOKRAŠKA)),
-    rep("NEOPREDELJENO", 1),
+    rep(REGION_NAMES[["NEOPREDELJENO"]], 1),
     rep("UNDEFINED", 1)
   )
 )
@@ -348,9 +336,7 @@ filter_df_by_codes <- function(df) {
       conditions <- c(
         conditions,
         expr(
-          waste_code %in% codes |
-            grepl("^03 01 [0-9]", waste_code) & !grepl("03 01 04", waste_code) |
-            is.na(waste_code)
+          is_in_scope_code(waste_code) | is.na(waste_code)
         )
       )
     }
@@ -363,9 +349,7 @@ filter_df_by_codes <- function(df) {
     conditions <- c(
       conditions,
       expr(
-        deposited_waste_code %in% codes |
-          grepl("^03 01 [0-9]", deposited_waste_code) & !grepl("03 01 04", deposited_waste_code) |
-          is.na(deposited_waste_code)
+        is_in_scope_code(deposited_waste_code) | is.na(deposited_waste_code)
       )
     )
   }
@@ -375,9 +359,7 @@ filter_df_by_codes <- function(df) {
     conditions <- c(
       conditions,
       expr(
-        input_waste_code %in% codes |
-          grepl("^03 01 [0-9]", input_waste_code) & !grepl("03 01 04", input_waste_code) |
-          is.na(input_waste_code)
+        is_in_scope_code(input_waste_code) | is.na(input_waste_code)
       )
     )
   }
@@ -387,9 +369,7 @@ filter_df_by_codes <- function(df) {
     conditions <- c(
       conditions,
       expr(
-        shredding_outlet_waste_name %in% codes |
-          grepl("^03 01 [0-9]", shredding_outlet_waste_name) & !grepl("03 01 04", shredding_outlet_waste_name) |
-          is.na(shredding_outlet_waste_name)
+        is_in_scope_code(shredding_outlet_waste_name) | is.na(shredding_outlet_waste_name)
       )
     )
   }
@@ -399,9 +379,7 @@ filter_df_by_codes <- function(df) {
     conditions <- c(
       conditions,
       expr(
-        input_waste_code %in% codes |
-          grepl("^03 01 [0-9]", input_waste_code) & !grepl("03 01 04", input_waste_code) |
-          is.na(input_waste_code)
+        is_in_scope_code(input_waste_code) | is.na(input_waste_code)
       )
     )
   }
@@ -411,9 +389,7 @@ filter_df_by_codes <- function(df) {
     conditions <- c(
       conditions,
       expr(
-        treatment_inlet_delivered_waste_code %in% codes |
-          grepl("^03 01 [0-9]", treatment_inlet_delivered_waste_code) & !grepl("03 01 04", treatment_inlet_delivered_waste_code) |
-          is.na(treatment_inlet_delivered_waste_code)
+        is_in_scope_code(treatment_inlet_delivered_waste_code) | is.na(treatment_inlet_delivered_waste_code)
       )
     )
   }
@@ -423,9 +399,7 @@ filter_df_by_codes <- function(df) {
     conditions <- c(
       conditions,
       expr(
-        treatment_outlet_delivered_waste_code %in% codes |
-          grepl("^03 01 [0-9]", treatment_outlet_delivered_waste_code) & !grepl("03 01 04", treatment_outlet_delivered_waste_code) |
-          is.na(treatment_outlet_delivered_waste_code)
+        is_in_scope_code(treatment_outlet_delivered_waste_code) | is.na(treatment_outlet_delivered_waste_code)
       )
     )
   }
@@ -435,9 +409,7 @@ filter_df_by_codes <- function(df) {
     conditions <- c(
       conditions,
       expr(
-        treatment_inlet_waste_code %in% codes |
-          grepl("^03 01 [0-9]", treatment_inlet_waste_code) & !grepl("03 01 04", treatment_inlet_waste_code) |
-          is.na(treatment_inlet_waste_code)
+        is_in_scope_code(treatment_inlet_waste_code) | is.na(treatment_inlet_waste_code)
       )
     )
   }
@@ -447,9 +419,7 @@ filter_df_by_codes <- function(df) {
     conditions <- c(
       conditions,
       expr(
-        treatment_outlet_waste_code %in% codes |
-          grepl("^03 01 [0-9]", treatment_outlet_waste_code) & !grepl("03 01 04", treatment_outlet_waste_code) |
-          is.na(treatment_outlet_waste_code)
+        is_in_scope_code(treatment_outlet_waste_code) | is.na(treatment_outlet_waste_code)
       )
     )
   }
@@ -475,18 +445,11 @@ filter_df_by_codes <- function(df) {
 # ------------------------------------------------------------
 
 # Function to filter by codes (for 2018, 2017...)
-filter_codes <- function(.data, code = waste_code, codes_vec = NULL, include_pattern = "^03 01 [0-9]", exclude_pattern = "03 01 04") {
-  # decide which codes to use
-  codes_to_use <- if (is.null(codes_vec)) get("codes", envir = parent.frame()) else codes_vec
-  
+filter_codes <- function(.data, code = waste_code) {
   code_quo <- enquo(code)
-  
+
   .data |>
-    filter(
-      (!!code_quo) %in% codes_to_use |
-      (str_detect(!!code_quo, include_pattern) & 
-       !str_detect(!!code_quo, exclude_pattern))
-    )
+    filter(is_in_scope_code(!!code_quo))
 }
 
 # ------------------------------------------------------------
@@ -954,19 +917,19 @@ rename_treatment_description <- function(df) {
 rename_region <- function(data) {
   data |>
     mutate(statistical_region = case_when(
-      statistical_region == 1 ~ "POMURSKA",
-      statistical_region == 2 ~ "PODRAVSKA",
-      statistical_region == 3 ~ "KOROŠKA",
-      statistical_region == 4 ~ "SAVINJSKA",
-      statistical_region == 5 ~ "ZASAVSKA",
-      statistical_region == 6 ~ "POSAVSKA",
-      statistical_region == 7 ~ "JUGOVZHODNA SLOVENIJA",
-      statistical_region == 8 ~ "OSREDNJESLOVENSKA",
-      statistical_region == 9 ~ "GORENJSKA",
-      statistical_region == 10 ~ "PRIMORSKO-NOTRANJSKA",
-      statistical_region == 11 ~ "GORIŠKA",
-      statistical_region == 12 ~ "OBALNO-KRAŠKA",
-      TRUE ~ "NEOPREDELJENO"
+      statistical_region == 1 ~ REGION_NAMES[["POMURSKA"]],
+      statistical_region == 2 ~ REGION_NAMES[["PODRAVSKA"]],
+      statistical_region == 3 ~ REGION_NAMES[["KOROŠKA"]],
+      statistical_region == 4 ~ REGION_NAMES[["SAVINJSKA"]],
+      statistical_region == 5 ~ REGION_NAMES[["ZASAVSKA"]],
+      statistical_region == 6 ~ REGION_NAMES[["POSAVSKA"]],
+      statistical_region == 7 ~ REGION_NAMES[["JUGOVZHODNA_SLOVENIJA"]],
+      statistical_region == 8 ~ REGION_NAMES[["OSREDNJESLOVENSKA"]],
+      statistical_region == 9 ~ REGION_NAMES[["GORENJSKA"]],
+      statistical_region == 10 ~ REGION_NAMES[["PRIMORSKO_NOTRANJSKA"]],
+      statistical_region == 11 ~ REGION_NAMES[["GORIŠKA"]],
+      statistical_region == 12 ~ REGION_NAMES[["OBALNO_KRAŠKA"]],
+      TRUE ~ REGION_NAMES[["NEOPREDELJENO"]]
     ))
 }
 
@@ -1162,10 +1125,7 @@ code_colors <- setNames(
 )
 
 # Create a named color vector for each statistical_region
-region_colors <- setNames(
-  waste_palette[1:length(unique(generation.24$statistical_region))],
-  unique(generation.24$statistical_region)
-)
+region_colors <- region_colors_for(generation.24$statistical_region)
 
 # generated_in_the_year + statistical_region ----------------------------------------------------
 
@@ -1913,10 +1873,7 @@ code_colors <- setNames(
 )
 
 # Create a named color vector for each statistical_region
-region_colors <- setNames(
-  waste_palette[1:length(unique(generation.23$statistical_region))],  # Assign colors sequentially
-  unique(generation.23$statistical_region)                            # To the regions
-)
+region_colors <- region_colors_for(generation.23$statistical_region)
 
 # generated_in_the_year + statistical_region ----------------------------------------------------
 
@@ -6047,10 +6004,7 @@ waste_generation_17.by_codes1 <- waste_generation_17.sheet1 |>
     total_waste_generated_kg  = `KOLIČINA ODPADKOV, NASTALIH V LETU 2017 (kg)`,
     waste_stored_end_year     = `SKLADIŠČENA KOLIČINA  ODPADKOV NA DAN 31.12.2017 (kg)`
   ) |> 
-  filter(
-    waste_code %in% codes |
-    (str_detect(waste_code, "^03 01 [0-9]") & !str_detect(waste_code, "03 01 04"))
-  ) |> 
+  filter(is_in_scope_code(waste_code)) |> 
   categorize_waste()  |> 
   mutate(
     across(
@@ -6089,10 +6043,7 @@ waste_generation_17.by_codes2 <-
     total_waste_given_away = `KOLIČINA ODPADKOV ODDANA ALI POSLANA DRUGEMU PREVZEMNIKU (kg)`,
     management             = `RAVNANJE`
   ) |> 
-  filter(
-    waste_code %in% codes |
-    (str_detect(waste_code, "^03 01 [0-9]") & !str_detect(waste_code, "03 01 04"))
-  ) |> 
+  filter(is_in_scope_code(waste_code)) |> 
   categorize_waste() |> 
   mutate(
     management = recode(
@@ -6615,9 +6566,7 @@ waste_generation_16.sheet1 <- read_xls(waste_generation_16.path, skip = 2, sheet
 
 waste_generation_16.by_codes1 <- waste_generation_16.sheet1 |>
   filter(
-    `ŠT. ODPADKA` %in% codes |
-      grepl("^03 01 [0-9]", `ŠT. ODPADKA`, perl = TRUE) &
-        !grepl("03 01 04", `ŠT. ODPADKA`, perl = TRUE)
+    is_in_scope_code(`ŠT. ODPADKA`)
   ) |> 
   select(
     name_of_company = `NAZIV IN NASLOV`,
@@ -6658,10 +6607,7 @@ code_colors <- setNames(
 )
 
 # Create a named color vector for each statistical_region
-region_colors <- setNames(
-  waste_palette[1:length(unique(waste_generation_16.by_codes1$statistical_region))],  # Assign colors sequentially
-  unique(waste_generation_16.by_codes1$statistical_region)                            # To the regions
-)
+region_colors <- region_colors_for(waste_generation_16.by_codes1$statistical_region)
 
 # total_waste_generated + statistical_region ----------------------------------------------------
 
@@ -6798,9 +6744,7 @@ waste_generation_16.sheet2 <- read_xls(waste_generation_16.path, skip = 2, sheet
 
 waste_generation_16.by_codes2 <- waste_generation_16.sheet2 |>
   filter(
-    `ŠT. ODPADKA` %in% codes |
-      grepl("^03 01 [0-9]", `ŠT. ODPADKA`, perl = TRUE) &
-        !grepl("03 01 04", `ŠT. ODPADKA`, perl = TRUE)
+    is_in_scope_code(`ŠT. ODPADKA`)
   ) |>
   select(
     name_of_company = `NAZIV IN NASLOV`,
