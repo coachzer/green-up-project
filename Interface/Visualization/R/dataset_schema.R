@@ -15,8 +15,9 @@ WOOD_EWC_CODES <- setdiff(
 )
 
 is_in_scope_code <- function(code) {
+  code <- as.character(code)
   !is.na(code) & (code %in% IN_SCOPE_EWC_CODES |
-    (startsWith(code, "03 01 ") & !startsWith(code, "03 01 04")))
+    (grepl("^03 01 [0-9]", code) & !startsWith(code, "03 01 04")))
 }
 
 REGION_NAMES <- c(

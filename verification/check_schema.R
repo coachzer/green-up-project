@@ -92,7 +92,10 @@ stopifnot(
   is_in_scope_code("03 01 05"),
   !is_in_scope_code("03 01 04"),
   !is_in_scope_code("03 01 04*"),
-  !is_in_scope_code(NA_character_)
+  identical(is_in_scope_code(NA), FALSE),
+  isTRUE(is_in_scope_code(factor("03 01 05"))),
+  !isTRUE(is_in_scope_code("03 01 foo")),
+  !isTRUE(is_in_scope_code("03 01 "))
 )
 
 cat("PASS: schema validation rejects drift and round-trips all-NA columns\n")

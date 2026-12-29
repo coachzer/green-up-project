@@ -147,7 +147,9 @@ NEOPREDELJENO <- "NEOPREDELJENO"
 
 UNDEFINED <- "UNDEFINED"
 
-# Create a dataframe with all municipality-region mappings
+# Create a dataframe with all municipality-region mappings.
+# PRIMORSKONOTRANJSKA, OBALNOKRAŠKA and UNDEFINED keep their filtered-layer
+# spellings; analysis.qmd normalizes them before writing the combined CSVs.
 municipality_region_mapping <- data.frame(
   name_of_municipality = c(
     POMURSKA, PODRAVSKA, KOROŠKA, SAVINJSKA, ZASAVSKA, POSAVSKA, JUGOVZHODNA.SLOVENIJA,
