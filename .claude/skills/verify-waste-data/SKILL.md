@@ -51,4 +51,4 @@ These are decisions, not facts from the source. Change both sides together.
 
 ## Coverage record
 
-Covers `green-up-project.qmd` and `analysis.qmd` up to the `write_combined_dataset` of each combined CSV. Last confirmed at commit `e51b604`. If `git diff e51b604 -- '*.qmd'` is not empty, run the checks, then update this commit.
+Covers `green-up-project.qmd` and `analysis.qmd` up to the `write_combined_dataset` of each combined CSV. Last confirmed at commit `d40ce31`. If `git diff e51b604 -- '*.qmd'` is not empty, run the checks, then update this commit.
