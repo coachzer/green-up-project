@@ -1,6 +1,7 @@
 # Runs the real scope filters from green-up-project.qmd on every combination of the sample codes below.
 # usage: Rscript verification/check_filters.R   (from the repo root)
 suppressPackageStartupMessages(library(tidyverse))
+source("Interface/Visualization/R/dataset_schema.R")
 
 chunks <- tempfile(fileext = ".R")
 invisible(knitr::purl("green-up-project.qmd", chunks, quiet = TRUE))

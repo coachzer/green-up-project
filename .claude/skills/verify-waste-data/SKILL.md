@@ -14,6 +14,7 @@ description: Checks the combined waste CSVs cell by cell against the raw ARSO wo
 
 | Part | Checks |
 |---|---|
+| `check_schema.R` | Every combined CSV matches the shared schema in `Interface/Visualization/R/dataset_schema.R` |
 | `check_filters.R` | The real `filter_codes()` and `filter_df_by_codes()` on every pair of sample codes |
 | `check_collection.py` | `gnr_*` and `coll_*`, recomputed with exact fractions |
 | `check_treatment.py` | `trt_*`, plus the next-year storage link |
